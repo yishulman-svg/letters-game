@@ -32,6 +32,8 @@ export const PLACES: Place[] = [
   { id: 'ץ', node: 'tzadi_sofit', centre: [0, 70], stand: [0, 73], sign: [0, 5.0, 69], tint: '#ff5fa2' },
 ]
 export const KOTEL = { node: 'kotel', stand: [12, -16.6] as Point }
+/** In the city wall: the way to the world of numbers. */
+export const GATE: Place = { id: 'numbers', node: 'numbers_gate', centre: [-3, -10.4], stand: [-3, -9.3], sign: [-3, 4.6, -10.6], tint: '#7c4dff', face: '1 2 3' }
 /** Everything south of here is loaded just after the game opens. */
 export const SOUTH = 15
 export const nextPlace = (done: string[]): Place | undefined => PLACES.find(p => !done.includes(p.id))
@@ -67,9 +69,9 @@ export const VILLAGE: Land = { boxes: BOXES, rounds: ROUNDS, inside: inPark, gri
 const PADS: Point[] = [[-9, 8.6], [12, 9.4], [3.5, -6.6], [-8, -8.2], [15.5, -0.8], [-14.3, -8.9], [-16.4, 2.6], [0, 73], ...PLACES.filter(p => p.stand[1] > 20 && p.stand[1] < 70).map(p => p.stand)]
 const ROADS: [Point, Point][] = [
   ...([[-9, 8.6], [12, 9.4], [3.5, -6.6], [-8, -8.2], [15.5, -0.8], [12.5, -12], [-15.5, 0.5], [0, 13.6]] as Point[]).map(p => [[0, 0], p] as [Point, Point]),
-  [[-14.3, -8.7], [-8, -8.2]], [[-5.7, 13], [5.7, 13]], [[-5, 13], [-5, 73.7]], [[5, 13], [5, 73.7]], [[-20, 26], [20, 26]], [[-20, 42], [20, 42]], [[-20, 58], [20, 58]], [[-5.7, 73], [5.7, 73]],
+  [[-14.3, -8.7], [-8, -8.2]], [[0, 0], GATE.stand], [[-5.7, 13], [5.7, 13]], [[-5, 13], [-5, 73.7]], [[5, 13], [5, 73.7]], [[-20, 26], [20, 26]], [[-20, 42], [20, 42]], [[-20, 58], [20, 58]], [[-5.7, 73], [5.7, 73]],
 ]
-const BARE = [[-26, -30, 26, -11.2], [8.4, 3.5, 15.6, 7.2], [16.8, -6.5, 22, 4.5], [0.6, -11.8, 6.4, -6.4], [-19, -3, -15, 1.2],
+const BARE = [[-26, -30, 26, -11.2], [8.4, 3.5, 15.6, 7.2], [-4.2, -11.2, -1.8, -8.6], [16.8, -6.5, 22, 4.5], [0.6, -11.8, 6.4, -6.4], [-19, -3, -15, 1.2],
   [16.3, 20.6, 23.7, 23.4], [7.2, 19.4, 12.8, 24.8], [-3.6, 19.8, 3.6, 24.3], [-13.5, 20, -6.5, 23.6], [-13.7, 35.8, -6.3, 40.2], [-3.4, 34.8, 3.4, 40.2], [6.3, 36.2, 13.7, 40], [16.3, 36, 23.7, 40.1],
   [16.6, 53, 23.4, 56], [6.5, 51.9, 13.5, 56.2], [-1.6, 52, 3.4, 54.8], [-13, 52.2, -7, 55.5], [-23.7, 51.6, -16.3, 56.2], [-2.8, 68.6, 2.8, 70.4]]
 // Asked for some 200,000 blades of grass while the game opens, so everything that can be is worked out once.

@@ -201,8 +201,8 @@ export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { va
   return out
 }
 
-/** Swaying grass blades over one strip of open ground. `free` says whether a point is meadow. */
-export function makeGrass(count: number, free: (x: number, z: number) => boolean, time: { value: number }, [z0, z1]: [number, number]): THREE.InstancedMesh {
+/** Swaying grass blades over one strip of open ground. `free` says whether a point is meadow. `across`: from west to east; without it, the round shape of the village. */
+export function makeGrass(count: number, free: (x: number, z: number) => boolean, time: { value: number }, [z0, z1]: [number, number], across?: [number, number]): THREE.InstancedMesh {
   const blade = new THREE.BufferGeometry()
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.035, 0, 0, 0.035, 0, 0, 0.022, 0.16, 0.01, -0.022, 0.16, 0.01, 0, 0.34, 0.05], 3))
   blade.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4])
@@ -221,8 +221,8 @@ export function makeGrass(count: number, free: (x: number, z: number) => boolean
   const m = new THREE.Object3D(), c = new THREE.Color()
   let n = 0
   for (let tries = 0; n < count && tries < count * 6; tries++) {
-    const x = (Math.random() - 0.5) * 51, z = z0 + Math.random() * (z1 - z0)
-    if ((z < 0 && Math.hypot(x, z + 1) > 25) || (z > 66 && Math.hypot(x, z - 66) > 25) || !free(x, z)) continue
+    const x = across ? across[0] + Math.random() * (across[1] - across[0]) : (Math.random() - 0.5) * 51, z = z0 + Math.random() * (z1 - z0)
+    if ((!across && ((z < 0 && Math.hypot(x, z + 1) > 25) || (z > 66 && Math.hypot(x, z - 66) > 25))) || !free(x, z)) continue
     m.position.set(x, 0, z); m.rotation.set(0, Math.random() * 6.283, 0); m.scale.setScalar(0.55 + Math.random() * 0.8); m.updateMatrix()
     mesh.setMatrixAt(n, m.matrix)
     mesh.setColorAt(n++, c.setHSL(0.25 + Math.random() * 0.06, 0.45 + Math.random() * 0.15, 0.42 + Math.random() * 0.12))

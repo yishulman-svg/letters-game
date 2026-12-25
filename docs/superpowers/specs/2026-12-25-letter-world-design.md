@@ -148,3 +148,12 @@ docs/superpowers/specs/2026-12-25-letter-world-design.md
 - **Hebrew check:** screenshots of every screen for direction, nikud and feminine wording.
 - **Models:** render each and inspect for modest clothing, matching style and recognisable landmarks; every file has an `ASSETS.md` entry.
 - **Only people can confirm:** correct pronunciation (you) and whether it's fun (a child, at step 6). Tablet speed needs a real tablet.
+
+## Numbers world
+A second world, reached through a gate in the city wall or the chooser's numbers tab. Only one world is drawn at a time; the street is built on first entry.
+- **Street of a Hundred:** 100 numbered stones from left to right, a pole and flags after every ten, ten stalls. Everything open is open from the start.
+- **Lesson:** story in 3D, moving and counting, exercises, writing. Level 1 uses objects she moves, level 2 pictures or a number line with answers to press, level 3 digits only with a written answer. Help with objects is always one press away.
+- **Mistakes:** no failure sound and no clock. The objects show the exercise, they are counted aloud, and she tries again. The exercise comes back on a later day.
+- **Unread writing** is not a mistake. After three unread tries she chooses the answer instead.
+- **Direction:** exercises, answers and number lines run from left to right inside the Hebrew page.
+- **Status:** apples, bakery, baskets and doves can be played. Scales, crates, flowers, ice cream, store and train stand in the street and open in later stages.

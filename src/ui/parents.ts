@@ -3,6 +3,8 @@ import { MARKS } from '../content/vowels'
 import { plainWord } from '../activities/games'
 import { LEVELS, starsOf } from '../learning/levels'
 import { isMastered } from '../learning/mastery'
+import { OPEN, STALLS } from '../numbers/content'
+import { starsAt, taskOf, written } from '../numbers/plan'
 import type { Progress } from '../learning/store'
 import type { Settings } from '../audio/voice'
 
@@ -10,6 +12,8 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', parent?:
 const letterName = (id: string) => id === 'ץ' ? 'צדי סופית' : id
 /** What a stored item is called, for a grown-up. */
 export function itemName(id: string): string {
+  const task = id.startsWith('n_') ? taskOf(id) : null
+  if (task) return task.kind === 'count' ? `המספר ${task.a}` : task.kind === 'order' ? `המספר ש${task.b > 0 ? 'אחרי' : 'לפני'} ${task.a}` : task.kind === 'compare' ? `\u2066${task.a}\u2069 או \u2066${task.b}\u2069` : `\u2066${written(task)}\u2069`
   if (id.startsWith('word_')) return plainWord(id.slice(5))
   if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
   if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
@@ -35,6 +39,8 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
     d.setAttribute('aria-label', `${letterName(id)}: ${stars.length ? `רמות ${stars.join(', ')}` : 'עוד לא התחילה'}`)
   }
   node('p', 'העיגולים מראים אילו רמות הושלמו: צלילים, מילים קצרות, מילים ארוכות, כתב.', letters, 'small')
+  const sums = node('section', '', page), stalls = STALLS.filter(s => OPEN.includes(s.id)); node('h3', `מספרים: ${stalls.filter(s => starsAt(p, s.id).length).length} מתוך ${stalls.length} דוכנים`, sums)
+  for (const s of stalls) { const stars = starsAt(p, s.id); node('p', `${stars.length ? '●' : '○'} ${s.name}${stars.length ? `: רמות ${stars.join(', ')}` : ''}`, sums) }
   const list = (title: string, ids: string[], none: string) => { const c = node('section', '', page); node('h3', title, c); node('p', ids.length ? ids.slice(0, 24).map(itemName).join(' · ') + (ids.length > 24 ? ` ועוד ${ids.length - 24}` : '') : none, c) }
   list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
   list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')
@@ -58,7 +64,7 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   node('p', 'תנועות הדמויות: KayKit Adventurers מאת Kay Lousberg (CC0). גופנים: Rubik ו־Gveret Levin (SIL OFL 1.1). מנוע: Three.js (MIT). הקולות נוצרו במחשב.', about, 'small')
   const reset = node('section', '', page), ask = node('button', 'להתחיל מההתחלה', reset, 'plain'); ask.type = 'button'
   ask.onclick = () => {
-    ask.remove(); node('p', 'כל ההתקדמות תימחק ואי אפשר יהיה לשחזר אותה. למחוק?', reset)
+    ask.remove(); node('p', 'כל ההתקדמות, באותיות ובמספרים, תימחק ואי אפשר יהיה לשחזר אותה. למחוק?', reset)
     const no = node('button', 'לא, לשמור', reset, 'plain main'), yes = node('button', 'כן, למחוק', reset, 'plain'); no.type = yes.type = 'button'
     no.onclick = () => { reset.replaceChildren(ask) }; yes.onclick = () => { if (!on.reset()) node('p', 'המחיקה לא הצליחה. אפשר לנסות שוב, או למחוק את נתוני האתר בהגדרות הדפדפן.', reset, 'warn') }; no.focus()
   }

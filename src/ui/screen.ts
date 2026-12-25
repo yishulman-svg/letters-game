@@ -1,5 +1,4 @@
 import { strip } from '../learning/hebrew'
-import { LEVELS } from '../learning/levels'
 import { Tracer, type Pt } from '../activities/strokes'
 
 const ICON: Record<string, string> = {
@@ -19,19 +18,22 @@ const ICON: Record<string, string> = {
   help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  do: '<circle cx="6" cy="8" r="3.4" fill="currentColor"/><circle cx="15" cy="8" r="3.4" fill="currentColor"/><path d="M4 15h16l-2 5.500H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  solve: '<path d="M7.500 5v8M3.500 9h8M14 9h7M14 16.500h7M14 20.500h7M4 20l6-5.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
+  ok: '<path d="M5 12.500l5 5L19.500 7" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/>',
   trace: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   hunt: '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
   build: '<rect x="3.5" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>',
 }
 export const svg = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`
-export type Step = 'story' | 'trace' | 'hunt' | 'build'
-const STEPS: [Step, string][] = [['story', 'סיפור'], ['trace', 'כתיבה'], ['hunt', 'ציד צלילים'], ['build', 'קוראות']]
+export type Step = 'story' | 'do' | 'solve' | 'trace' | 'hunt' | 'build'
+const STEPS: [Step, string][] = [['story', 'סיפור'], ['do', 'מזיזות וסופרות'], ['solve', 'פותרות'], ['trace', 'כתיבה'], ['hunt', 'ציד צלילים'], ['build', 'קוראות']]
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
 export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[] }
-export type Tab = 'letters' | 'vowels' | 'script' | 'games'
-const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['games', svg('game'), 'משחקים']]
+export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'games'
+const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['numbers', '12', 'מספרים'], ['games', svg('game'), 'משחקים']]
 
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
@@ -77,7 +79,7 @@ export class Screen {
     return new Promise(done => { const go = (x: 'play' | 'help') => { b.remove(); how.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help') })
   }
   /** `plan` = the steps of this lesson, when it does not have all four. */
-  activity(step: Step | null, plan: Step[] = STEPS.map(s => s[0])) {
+  activity(step: Step | null, plan: Step[] = ['story', 'trace', 'hunt', 'build']) {
     const list = STEPS.filter(s => plan.includes(s[0])), at = list.findIndex(s => s[0] === step)
     this.steps.hidden = this.close.hidden = !step; this.map.hidden = !!step
     this.steps.replaceChildren(...list.map(([, name]) => { const d = el('span', 'step'); d.title = name; return d }))
@@ -85,18 +87,19 @@ export class Screen {
     if (!step) this.clear()
   }
   /** The chooser: print letters, vowel marks and handwriting, each on its own tab. */
-  letters(tab: Tab, stops: Stop[], pick: (id: string) => void, turn: (tab: Tab) => void, o: { level: number; hint: number | null; setLevel(n: number): void; parents(): void }) {
+  letters(tab: Tab, stops: Stop[], pick: (id: string) => void, turn: (tab: Tab) => void, o: { levels: readonly string[]; level: number; hint: number | null; setLevel(n: number): void; parents(): void }) {
     const card = this.open('map'), tabs = el('div', 'tabs', card)
     this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור')
     for (const [id, face, label] of TABS) { const b = button(`tab ${id}`, label, `<b>${face}</b><span>${label}</span>`, tabs); b.setAttribute('aria-pressed', String(id === tab)); b.onclick = () => turn(id) }
-    if (tab === 'letters') {
+    if (tab === 'letters' || tab === 'numbers') {
       const levels = el('div', 'levels', card); levels.setAttribute('role', 'group'); levels.setAttribute('aria-label', 'רמה')
-      for (const l of LEVELS) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
+      levels.style.setProperty('--n', String(o.levels.length))
+      for (const l of o.levels.map((name, i) => ({ id: i + 1, name }))) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
     }
     const grid = el('div', `stops ${tab}`, card)
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
-      const b = button(`stop ${s.state}`, s.label, s.face + (s.stars?.length ? `<i class="dots">${LEVELS.map(l => `<u class="${s.stars!.includes(l.id) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
+      const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<bdi dir="ltr">${s.face.replace('<', '&lt;')}</bdi><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id)
     }
     if (tab === 'games') this.hold(button('grownups', 'להורים: ללחוץ שלוש שניות', '<span>להורים: לחיצה ארוכה</span>', card), 3000, o.parents)
@@ -136,12 +139,13 @@ export class Screen {
   }
   offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>` } }
   clear() { this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
-  private open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }
+  /** An empty card for a lesson. */
+  open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. */
   trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<void> {
     const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
-    cv.setAttribute('aria-label', `כתיבת האות ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
+    cv.setAttribute('aria-label', `כתיבת ${letter[0] === 'd' ? 'הספרה' : 'האות'} ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     const thick = letter[0] === 'k' ? 9 : 17, ink = thick - 1
     // What she draws is shown as it is. It turns into the neat letter only when a stroke is right.

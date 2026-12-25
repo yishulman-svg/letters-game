@@ -1,5 +1,6 @@
 import '@fontsource/rubik/hebrew-500.css'
 import '@fontsource/rubik/hebrew-700.css'
+import '@fontsource/rubik/latin-700.css'
 import '@fontsource/gveret-levin/hebrew-400.css'
 import './style.css'
 import * as THREE from 'three'
@@ -11,7 +12,7 @@ import { playPlace } from './activities/flow'
 import { playGame, type Game } from './activities/games'
 import { Voice, type Settings } from './audio/voice'
 import { CAST } from './world/cast'
-import { giftsFor, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
+import { giftsFor, LEVELS, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
 import { emptyProgress, isProgressKey, Keeper, loadProgress, startOver } from './learning/store'
 import { ALEFBET } from './content/order'
 import { MARKS, wear } from './content/vowels'
@@ -19,21 +20,33 @@ import { guide } from './ui/guide'
 import { parentPage } from './ui/parents'
 import { Screen, type Stop, type Tab } from './ui/screen'
 import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
-import { growColour, herAt, returnColour } from './world/colour'
+import { colourLand, growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { Later, within } from './world/fetching'
 import { Quality } from './world/quality'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
-import { CORNER, isMeadow, KOTEL, leadTo, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
+import { CORNER, GATE, isMeadow, KOTEL, leadTo, PLACES, SOUTH, type Place, type Point } from './world/map'
 import { makePin, makeSign } from './world/signs'
-import { route, slide } from './world/walk'
-import { shortest, touches, View } from './world/view'
+import { makeGate } from './world/gate'
+import { makeWalk, villageWalk, type Walk } from './world/walk'
+import { shortest, touches, View, VILLAGE_VIEW } from './world/view'
+import { LEVEL_NAMES, OPEN, STALLS } from './numbers/content'
+import { coloured, nextStall, starsAt } from './numbers/plan'
+import { playStall } from './numbers/flow'
+import { HOME_GATE, makeStreet, STALL_PLACES, STREET, stoneNear, type Street } from './world/street'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const note = document.querySelector<HTMLElement>('#note')!
 const title = document.querySelector<HTMLElement>('h1')!
 const storage = (() => { try { return localStorage } catch { return null } })() // some browsers refuse storage: she can still play
 const turn = (from: number, to: number, k: number) => from + shortest(from, to) * k
+
+/** One of the two worlds. Only the one she is in is drawn, walked in and coloured. */
+interface Town {
+  id: 'letters' | 'numbers'; group: THREE.Group; places: Place[]; /** the way to the other world */ gate: Place; walk: Walk; view: View['ground']
+  signs: THREE.Sprite[]; /** what can be tapped */ parts: THREE.Object3D[]; lawns: { to: number; mesh: THREE.InstancedMesh }[]; leaves: THREE.InstancedMesh[]
+  /** places that have their colour */ done(): string[]; /** what she is invited to visit next */ next(): Place | undefined; /** the question where to go */ ask: string
+}
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -60,25 +73,25 @@ async function start() {
     part.name === KOTEL.node ? { bigStone: true, always: true } : part.name === 'windmill' ? { axis: [-17, -1] } : { roof: ['alef', 'he'].includes(part.name) })
   paint(girl.scene, { cloth: true, flowers: 'purple', animated: true })
   girl.scene.traverse(o => { o.frustumCulled = false }) // skinned bounds do not follow the pose
-  const parts = [...world.scene.children], lawns = [{ to: 6, mesh: makeGrass(26000, isMeadow, sky.time, [-26, 6]) }], leaves = growLeaves(world.scene, 75, sky.time)
+  const village = new THREE.Group(), parts: THREE.Object3D[] = [...world.scene.children], lawns = [{ to: 6, mesh: makeGrass(26000, isMeadow, sky.time, [-26, 6]) }], leaves = growLeaves(world.scene, 75, sky.time)
   const gabi = makeGabi(), her = girl.scene
   gabi.object.position.set(1.5, 0, 0.5)
-  scene.add(world.scene, her, gabi.object, lawns[0].mesh, ...leaves, ...signs)
+  scene.add(village, her, gabi.object); village.add(world.scene, lawns[0].mesh, ...leaves, ...signs)
   /** Puts the wanted quality into effect, also on what has just arrived. */
   let settle = () => {}
   // The southern gardens come a moment later, so the game opens quickly.
   // Everything is fetched before anything is added, so trying again never adds a thing twice.
   const south = new Later(async () => {
     const [south, more] = await within(60000, Promise.all([load('south'), Promise.all(PLACES.filter(p => p.stand[1] >= SOUTH).map(makeSign))]))
-    signs.push(...more); scene.add(...more)
+    signs.push(...more); village.add(...more)
     for (const part of south.scene.children) paint(part, { roof: ['tet', 'tav'].includes(part.name) })
-    parts.push(...south.scene.children); scene.add(south.scene)
-    for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); lawns.push({ to, mesh }); scene.add(mesh); await new Promise(r => setTimeout(r)) }
-    const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); scene.add(...green); settle()
+    parts.push(...south.scene.children); village.add(south.scene)
+    for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); lawns.push({ to, mesh }); village.add(mesh); await new Promise(r => setTimeout(r)) }
+    const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); village.add(...green); settle()
   }), gardens = south.get()
-  const corner = makeCorner(); parts.push(corner.object); scene.add(corner.object)
+  const corner = makeCorner(); parts.push(corner.object); village.add(corner.object)
   const lights = chanukahLights(new Date()), chanukiah = lights ? makeChanukiah(lights) : null
-  if (chanukiah) { chanukiah.object.position.set(0.5, 3.9, -12); chanukiah.object.scale.setScalar(1.15); scene.add(chanukiah.object) }
+  if (chanukiah) { chanukiah.object.position.set(0.5, 3.9, -12); chanukiah.object.scale.setScalar(1.15); village.add(chanukiah.object) }
   const sails = world.scene.getObjectByName('sails')
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, toneMapped: false }))
@@ -99,9 +112,28 @@ async function start() {
   // ---- controls
   const progress = storage ? loadProgress(storage) : emptyProgress(), done = progress.done, keeper = storage ? new Keeper(progress, storage) : null
   let kept = true // false: this device refused to store her progress
+  const letters: Town = {
+    id: 'letters', group: village, places: PLACES, gate: GATE, walk: villageWalk, view: VILLAGE_VIEW, signs, parts, lawns, leaves, ask: 'say_next',
+    done: () => done, next: () => leadTo(done, id => starsOf(progress, id).includes(progress.level)),
+  }
+  let town = letters
+  const door = makeGate(GATE.centre, GATE.node, ['purple', 'pink']); parts.push(door); village.add(door)
+  void makeSign(GATE).then(s => { signs.push(s); village.add(s) })
+  /** The street of numbers. It is built only when she wants to go there. */
+  let street: Street | null = null, numbers: Town | null = null
+  const far100 = new Later(async () => {
+    const built = await within(60000, makeStreet(sky.time)), places = STALL_PLACES.filter(p => OPEN.includes(p.id)), walk = makeWalk(STREET), more = await Promise.all([...places, HOME_GATE].map(makeSign))
+    built.object.visible = false; built.object.add(...more); scene.add(built.object); street = built
+    numbers = {
+      id: 'numbers', group: built.object, places, gate: HOME_GATE, walk, view: { lift: walk.cameraLift, pan: [-37, 37, -6, 8] }, signs: more, parts: built.parts, lawns: built.lawns, leaves: built.leaves, ask: 'say_n_next',
+      done: () => coloured(progress), next: () => { const id = nextStall(progress); return places.find(p => p.id === id) },
+    }
+    settle()
+  }, [0, 1500])
+  const placeAt = (x: number, z: number): Place | undefined => [...town.places, town.gate].find(p => Math.hypot(x - p.stand[0], z - p.stand[1]) < 1.5)
   /** the next place to visit: grey ones first, then those she has not played in this level */
   let goal: Place | undefined, goalKey = ''
-  const ahead = () => { const k = `${done.length} ${progress.more.length} ${progress.level}`; if (k !== goalKey) { goalKey = k; goal = leadTo(done, id => starsOf(progress, id).includes(progress.level)) } return goal }
+  const ahead = () => { const k = `${town.id} ${done.length} ${progress.more.length} ${progress.level} ${progress.numbers}`; if (k !== goalKey) { goalKey = k; goal = town.next() } return goal }
   returnColour(done, true); corner.show(done.length, true)
   const screen = new Screen(), voice = new Voice(t => screen.say(t)), SOUND = 'letters-game-sound'
   let sound: Settings = { volume: 1, spare: true }
@@ -119,7 +151,7 @@ async function start() {
   const keys = new Set<string>()
   let path: Point[] = [], moved = false
   const goTo = (p: Point) => {
-    path = route([her.position.x, her.position.z], p)
+    path = town.walk.route([her.position.x, her.position.z], p)
     const end = path[path.length - 1]
     marker.position.set(end[0], 0.09, end[1]); marker.visible = true
   }
@@ -128,14 +160,16 @@ async function start() {
   const tap = (x: number, y: number) => {
     mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
     ray.setFromCamera(mouse, camera)
-    const hit = ray.intersectObjects([...signs.filter(s => s.visible && s.material.opacity > 0.4), ...parts], true)[0]
+    const hit = ray.intersectObjects([...town.signs.filter(s => s.visible && s.material.opacity > 0.4), ...town.parts], true)[0]
     if (!hit) return
     if (!view.top && corner.tap(hit.object)) { voice.chime(2); return }
     let part: THREE.Object3D | null = hit.object
-    while (part && !parts.includes(part) && part.parent !== scene) part = part.parent
+    while (part && !town.parts.includes(part) && part.parent !== town.group) part = part.parent
     wanted = null
-    const place = PLACES.find(p => p.node === part?.name) ?? hit.object.userData.place as Place | undefined
-    if (view.top) { lookDown(false); if (place) return void travel(place) }
+    const place = [...town.places, town.gate].find(p => p.node === part?.name) ?? hit.object.userData.place as Place | undefined
+    if (view.top) { lookDown(false); if (place) return void travel(place).then(there => { if (there && place === town.gate) wanted = place }) }
+    if (place === town.gate) wanted = place
+    if (!place && part?.name.startsWith('stall_')) void voice.say(['say_n_soon'])
     goTo(part === corner.object ? CORNER.stand : place ? place.stand : part?.name === KOTEL.node ? KOTEL.stand : [hit.point.x, hit.point.z])
   }
   const ARROWS: Record<string, Point> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }
@@ -153,7 +187,7 @@ async function start() {
   // ---- looking around
   const seen = new Map<THREE.Object3D, THREE.Object3D[]>()
   /** Walls that do not melt away in front of her. */
-  const solid = () => parts.flatMap(p => seen.get(p) ?? seen.set(p, (() => { const out: THREE.Object3D[] = []; p.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.userData.melts && !['grass', 'path'].includes(m.name)) out.push(o) }); return out })()).get(p)!)
+  const solid = () => town.parts.flatMap(p => seen.get(p) ?? seen.set(p, (() => { const out: THREE.Object3D[] = []; p.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.userData.melts && !['grass', 'path'].includes(m.name)) out.push(o) }); return out })()).get(p)!)
   const sight = new THREE.Raycaster(), toCamera = new THREE.Vector3()
   const view = new View(camera, (a, b) => { sight.far = toCamera.subVectors(b, a).length(); sight.set(a, toCamera.normalize()); return sight.intersectObjects(solid(), false).length > 0 })
   const lookDown = (on: boolean) => { view.top = on; if (on) { view.focus = [0, 0]; view.pan(her.position.x, her.position.z); view.topZoom = 1; path = []; keys.clear(); marker.visible = false } }
@@ -191,7 +225,7 @@ async function start() {
   // During a lesson or a journey it waits; the next step afterwards takes it in.
   let news = false
   addEventListener('storage', e => { if (e.key !== null && e.newValue !== null && isProgressKey(e.key)) news = true })
-  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length); wake() } }
+  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(town.done()); corner.show(done.length); wake() } }
   /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
     const mine = lesson = new AbortController()
@@ -206,6 +240,7 @@ async function start() {
     return fresh ? 'new' : 'again'
   }
   const arrive = async (place: Place) => {
+    if (town !== letters) return count(place)
     const level = progress.level, gifts = giftsFor(done.length), was = suggested(progress, LETTER_IDS); wanted = null
     const how = await teach(async signal => {
       if (level < MAX_LEVEL) return playPlace({ place, world: stage, voice, screen, progress, signal, save, level, coloured: () => returnColour(done) })
@@ -216,7 +251,7 @@ async function start() {
       save(); returnColour(done); return first
     })
     if (how === 'failed') return
-    if (how === 'left') return void voice.say(['say_next'])
+    if (how === 'left') return void voice.say([town.ask])
     const lines = how === 'new' ? ['say_colour'] : ['yes_1'], idea = suggested(progress, LETTER_IDS)
     corner.show(done.length); if (giftsFor(done.length) > gifts) lines.push('say_gift')
     if (idea && idea !== was) lines.push('say_level_up')
@@ -224,22 +259,48 @@ async function start() {
     else { if (!shared) { lines.push('say_share'); shared = true } lines.push('say_next') }
     void voice.say(lines)
   }
+  /** One stall in the street of numbers. */
+  const count = async (place: Place) => {
+    const level = progress.numbers; wanted = null
+    const how = await teach(async signal => playStall({ world: stage, voice, screen, progress, save, signal, at: place.stand }, place, level, () => returnColour(coloured(progress))))
+    if (how === 'failed') return
+    if (how === 'left') return void voice.say([town.ask])
+    const all = OPEN.every(id => starsAt(progress, id).includes(level))
+    void voice.say([how === 'new' ? 'say_colour' : 'yes_1', ...(all && level < 3 ? ['say_level_up'] : []), ...(shared ? [] : ['say_n_share']), ...(ahead() ? [town.ask] : [])]); shared = true
+  }
+  /** Through the gate into the other world, or straight to one of its places. Behind the curtain the worlds change over. */
+  const cross = async (to?: Place): Promise<boolean> => {
+    if (travelling) return false
+    if (town === letters && far100.state !== 'ready' && !(await waitFor(far100))) return false
+    const next = town === letters ? numbers! : letters, door = next.gate.stand, at: Point = to ? [to.stand[0] - 2.5, to.stand[1] + 1] : [door[0] + (next === letters ? 0.6 : 1.8), door[1] + 1.6], first = next !== letters && !coloured(progress).length
+    travelling = true; ++trip; path = []; keys.clear(); wanted = null; marker.visible = false; screen.offer(null); voice.hush(); lookDown(false)
+    await screen.curtain(() => {
+      town.group.visible = false; town = next; town.group.visible = true; goalKey = ''; left = town.gate
+      const [x, z] = town.walk.nearestFree(...at); her.position.set(x, 0, z); gabi.object.position.set(x + 0.8, 0, z); gabiPath = []; think = 0; snap = true
+      view.ground = town.view; view.home()
+      if (town === letters) colourLand(); else colourLand(town.places, [[town.gate.centre[0], town.gate.centre[1], 2.6]])
+      returnColour(town.done(), true); renderer.shadowMap.needsUpdate = true; wake()
+    })
+    travelling = false
+    if (!to) void voice.say([first ? 'say_n_hello' : town.ask])
+    return true
+  }
   /** Vowel marks and handwriting are learned wherever she stands. Afterwards the list opens again, with one more in colour. */
   const study = async (tab: Tab, id: string) => {
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
     const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
     if (how === 'failed') return
-    if (how === 'left') return void voice.say(['say_next'])
+    if (how === 'left') return void voice.say([town.ask])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap(tab, false)
   }
   const LETTER_IDS = PLACES.map(p => p.id)
   /** The Kotel stays a quiet place: lessons and games chosen there open back in the middle of the village. */
-  const leaveKotel = async () => { if (her.position.z < -12.5) await travel({ stand: [0, 0.5] }) }
+  const leaveKotel = async () => { if (town === letters && her.position.z < -12.5) await travel({ stand: [0, 0.5] }) }
   const play = async (game: Game) => {
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
     const how = await teach(signal => playGame({ world: stage, voice, screen, progress, save, signal, at }, game))
     if (how === 'failed') return
-    if (how === 'left') return void voice.say(['say_next'])
+    if (how === 'left') return void voice.say([town.ask])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
   }
   const openParents = () => {
@@ -252,7 +313,7 @@ async function start() {
   const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
   const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
-  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) void arrive(p) }
+  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) void (p === town.gate ? cross() : arrive(p)) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   let endGuide: (() => void) | null = null
@@ -264,38 +325,43 @@ async function start() {
     const stop = guide(screen.page('guide'), voice, closeMap, hello)
     endGuide = () => { stop(); try { storage?.setItem(HELPED, '1') } catch { /* it opens again next time */ } done() }
   })
-  screen.onHelp = () => { if (free()) void openGuide().then(() => { if (free()) void voice.say(['say_next']) }) }
+  screen.onHelp = () => { if (free()) void openGuide().then(() => { if (free()) void voice.say([town.ask]) }) }
   /** The southern places are still on their way, or did not arrive: she sees that, can wait or try again, and can always leave. True when they are here. */
-  const isHere = (p: { stand: Point }) => p.stand[1] < SOUTH || south.state === 'ready'
-  const waitForSouth = () => new Promise<boolean>(done => {
+  const isHere = (p: { stand: Point }) => town !== letters || p.stand[1] < SOUTH || south.state === 'ready'
+  const waitFor = (what: Later) => new Promise<boolean>(done => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false); voice.hush(); let open = true
     const end = (ok: boolean) => { if (!open) return; open = false; done(ok) }
     const show = screen.waiting(() => { show(true); void ask() }); show(true)
-    const ask = () => south.get().then(ok => { if (!open) return; if (ok) { end(true); closeMap() } else show(false) })
+    const ask = () => what.get().then(ok => { if (!open) return; if (ok) { end(true); closeMap() } else show(false) })
     endGuide = () => end(false); void ask()
   })
-  const openMap = (tab: Tab, speak = true) => {
+  const openMap = (tab: Tab = town === letters ? 'letters' : 'numbers', speak = true) => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
-    const next = ahead(), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
+    const next = tab === 'letters' ? letters.next() : undefined, stall = tab === 'numbers' ? nextStall(progress) : undefined, abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
     const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const, stars: starsOf(progress, p.id) }))
       : tab === 'games' ? GAMES
+      : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, state: stars.length ? 'done' as const : s.id === stall ? 'next' as const : 'open' as const, stars } })
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
     screen.letters(tab, stops, id => {
       closeMap()
-      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((isHere(p) || await waitForSouth()) && await travel(p)) wanted = p })() }
-      else if (id === 'corner') void travel(CORNER).then(there => { if (there) void voice.say(['say_corner']) })
+      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((town === letters || await cross(p)) && (isHere(p) || await waitFor(south)) && await travel(p)) wanted = p })() }
+      else if (tab === 'numbers') void (async () => { const there = STALL_PLACES.find(p => p.id === id)!; if ((town !== letters || await cross(there)) && await travel(there)) wanted = there })().catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
+      else if (id === 'corner') void (async () => (town === letters || await cross()) && travel(CORNER))().then(there => { if (there) void voice.say(['say_corner']) })
       else if (tab === 'games') void play(id as Game); else void study(tab, id)
     }, t => openMap(t), {
-      level: progress.level, hint: suggested(progress, LETTER_IDS), parents: openParents,
-      setLevel: n => { progress.level = n; save(); openMap('letters', false); void voice.say([`lvl_${n}`]) },
+      ...(tab === 'numbers' ? {
+        levels: LEVEL_NAMES, level: progress.numbers, hint: progress.numbers < 3 && OPEN.every(id => starsAt(progress, id).includes(progress.numbers)) ? progress.numbers + 1 : null,
+        setLevel: (n: number) => { progress.numbers = n; save(); openMap(tab, false); void voice.say([`nlvl_${n}`]) },
+      } : { levels: LEVELS.map(l => l.name), level: progress.level, hint: suggested(progress, LETTER_IDS), setLevel: (n: number) => { progress.level = n; save(); openMap(tab, false); void voice.say([`lvl_${n}`]) } }),
+      parents: openParents,
     })
     if (speak) void voice.say([tab === 'letters' ? 'say_map' : `tab_${tab}`])
   }
-  screen.onMap = () => { if (travelling) return; if (choosing) closeMap(); else if (ready && !lesson) openMap('letters') }
+  screen.onMap = () => { if (travelling) return; if (choosing) closeMap(); else if (ready && !lesson) openMap() }
   /** True when she is on her way there; false when something else was chosen meanwhile. */
   async function travel(place: { stand: Point }): Promise<boolean> {
-    const mine = ++trip; voice.hush(); wanted = null; left = undefined; const from: Point = [her.position.x, her.position.z], way = [from, ...route(from, place.stand)]
+    const mine = ++trip; voice.hush(); wanted = null; left = undefined; const from: Point = [her.position.x, her.position.z], way = [from, ...town.walk.route(from, place.stand)]
     let far = 0; for (let i = 1; i < way.length; i++) far += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])
     if (far > 14) {
       travelling = true; path = []; keys.clear()
@@ -327,7 +393,7 @@ async function start() {
     if (lesson) { /* she stays for the lesson */ }
     else if (vx || vz) {
       const n = SPEED * dt / Math.hypot(vx, vz);
-      [p.x, p.z] = slide(before, vx * n, vz * n); marker.visible = false
+      [p.x, p.z] = town.walk.slide(before, vx * n, vz * n); marker.visible = false
     } else {
       let left = SPEED * dt
       while (path.length && left > 0) {
@@ -347,9 +413,9 @@ async function start() {
     const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
     const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
-    if (here && !choosing && resting && !isHere(here) && here !== left) { left = here; void waitForSouth().then(ok => { if (ok) left = undefined }) }
-    else if (here && !choosing && resting && isHere(here) && (here === wanted || (!done.includes(here.id) && here !== left))) void arrive(here)
-    screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.id : null)
+    if (here && !choosing && resting && !isHere(here) && here !== left) { left = here; void waitFor(south).then(ok => { if (ok) left = undefined }) }
+    else if (here && !choosing && resting && isHere(here) && (here === wanted || (here !== town.gate && here !== left && !town.done().includes(here.id)))) { if (here === town.gate) { left = here; wanted = null; void cross() } else void arrive(here) }
+    screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.face ?? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
     const g = gabi.object.position, next = ahead()
@@ -361,7 +427,7 @@ async function start() {
       let goal: Point = [p.x + side * rx + back * bx, p.z + side * rz + back * bz]
       if (gabiSpot) goal = gabiSpot
       else if (next && walking) {
-        const way = [[p.x, p.z] as Point, ...route([p.x, p.z], next.stand)]
+        const way = [[p.x, p.z] as Point, ...town.walk.route([p.x, p.z], next.stand)]
         let ahead = 3
         for (let i = 1; i < way.length; i++) {
           const a = way[i - 1], b = way[i], d = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -370,7 +436,7 @@ async function start() {
         }
         if (Math.hypot(goal[0] - p.x, goal[1] - p.z) < 1.4) goal = [next.stand[0] + 1.4, next.stand[1] + 0.3]
       }
-      gabiPath = Math.hypot(goal[0] - g.x, goal[1] - g.z) > 0.5 ? route([g.x, g.z], goal) : []
+      gabiPath = Math.hypot(goal[0] - g.x, goal[1] - g.z) > 0.5 ? town.walk.route([g.x, g.z], goal) : []
     }
     const to = gabiPath[0], gd = to ? Math.hypot(to[0] - g.x, to[1] - g.z) : 0
     gabiSpeed += ((to ? Math.min(5, 1.5 + gd * 1.6) : 0) - gabiSpeed) * (1 - Math.exp(-dt * 7))
@@ -386,7 +452,8 @@ async function start() {
     herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
     for (const f of [...stage.ticks]) f(dt, t)
-    for (const s of signs) {
+    street?.step(town === letters || lesson ? null : stoneNear(p.x, p.z), dt, calm)
+    for (const s of town.signs) {
       const place = s.userData.place, isNext = place === next, near = placeAt(p.x, p.z) === place
       // A sign standing between the camera and her steps aside.
       const a = camera.position, ax = p.x - a.x, ay = 1.2 - a.y, az = p.z - a.z, L2 = ax * ax + ay * ay + az * az
@@ -398,7 +465,7 @@ async function start() {
     }
     if (marker.visible) { const k = calm ? 0 : (t * 1.4) % 1; marker.scale.setScalar(0.8 + k * 0.7); (marker.material as THREE.MeshBasicMaterial).opacity = 0.95 - k * 0.6 }
 
-    corner.move(dt, t, calm, Math.hypot(p.x - CORNER.centre[0], p.z - CORNER.centre[1]) < 34); if (!calm) chanukiah?.move(t)
+    if (town === letters) { corner.move(dt, t, calm, Math.hypot(p.x - CORNER.centre[0], p.z - CORNER.centre[1]) < 34); if (!calm) chanukiah?.move(t) }
 
     // camera
     view.update(dt, [p.x, p.z], { far, lesson: !!lesson, aside: lesson ? here?.aside ?? 0 : 0, snap }); snap = false
@@ -412,9 +479,9 @@ async function start() {
     const [ax, az] = view.top ? view.focus : [p.x, p.z], cx = Math.round(ax / 4) * 4, cz = Math.round(Math.max(0, az) / 4) * 4
     if (sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx - 19, 21, cz + 17); renderer.shadowMap.needsUpdate = true }
     // Grass blades are too small to see from above; what is behind her is skipped by the camera itself.
-    const south = Math.cos(view.shownYaw) < 0.75, reach = south ? 22 : 8
-    lawns.forEach((l, i) => { l.mesh.visible = view.high < 0.6 && l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + reach })
-    for (const l of leaves) { const b = l.boundingSphere!; l.visible = view.high < 0.6 && b.center.z + b.radius > p.z - 30 && b.center.z - b.radius < p.z + (south ? 26 : 8) }
+    const southward = Math.cos(view.shownYaw) < 0.75, reach = southward ? 22 : 8
+    if (town !== letters) { for (const m of [...town.lawns.map(l => l.mesh), ...town.leaves]) m.visible = view.high < 0.6 } else lawns.forEach((l, i) => { l.mesh.visible = view.high < 0.6 && l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + reach })
+    if (town === letters) for (const l of leaves) { const b = l.boundingSphere!; l.visible = view.high < 0.6 && b.center.z + b.radius > p.z - 30 && b.center.z - b.radius < p.z + (southward ? 26 : 8) }
   }
 
   const timer = new THREE.Timer()
@@ -430,7 +497,7 @@ async function start() {
   settle = () => {
     const q = quality.now, ratio = q.ratio(innerWidth, innerHeight, devicePixelRatio)
     if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
-    for (const m of [...lawns.map(l => l.mesh), ...leaves]) { if (!dense.has(m)) dense.set(m, m.count); m.count = Math.ceil(dense.get(m)! * q.plants) }
+    for (const m of [letters, ...(numbers ? [numbers] : [])].flatMap(t => [...t.lawns.map(l => l.mesh), ...t.leaves])) { if (!dense.has(m)) dense.set(m, m.count); m.count = Math.ceil(dense.get(m)! * q.plants) }
     if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null }
     renderer.shadowMap.needsUpdate = true; wake()
   }
@@ -454,7 +521,7 @@ async function start() {
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
-    camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, gardens, south, people, travel, renderInfo: renderer.info, screen, progress,
+    camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, far100, cross, openMap, play: (id: string) => { const p = town.places.find(p => p.id === id); if (p) { her.position.set(p.stand[0], 0, p.stand[1]); return arrive(p) } }, get town() { return town }, get lesson() { return !!lesson }, gardens, south, people, travel, renderInfo: renderer.info, screen, progress,
     /** run the game forward without waiting for the screen */
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
   } })

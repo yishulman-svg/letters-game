@@ -3,6 +3,7 @@ import glyphs from '../content/glyphs.json'
 import { flat, Kit, mat, type V } from './kit'
 import { paint } from './look'
 import { MORE } from './things-more'
+import { NUMBER_THINGS } from './things-numbers'
 import { VOWEL_THINGS } from './things-vowels'
 
 /** Story objects and letters, modelled in code. Each fits roughly in a ball of radius 1 around its origin. */
@@ -17,7 +18,7 @@ const banana = (k: Kit, tilt: number, z: number) => {
 }
 
 const MAKE: Record<string, (k: Kit) => void> = {
-  ...MORE, ...VOWEL_THINGS,
+  ...MORE, ...VOWEL_THINGS, ...NUMBER_THINGS,
   barad(k) { // red slush in a clear cup
     k.cyl('glass', 0.52, 0.36, 1.05, [0, -0.45, 0]); k.cyl('red', 0.535, 0.4, 0.8, [0, -0.36, 0]); k.cyl('white', 0.57, 0.57, 0.08, [0, 0.08, 0]); k.ball('red', 0.47, [0, 0.12, 0], [1, 0.85, 1])
     for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.12 + (i % 4) * 0.1; k.ball(i % 3 ? 'red' : 'coral', 0.12, [Math.cos(a) * r, 0.42 - r * 0.45, Math.sin(a) * r]) }

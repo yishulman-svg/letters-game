@@ -43,6 +43,8 @@ export function pool(stall: string, level: number): Task[] {
   }
   return []
 }
+/** Nothing to work out: 4 + 0, 4 - 0, 4 - 4. One in a lesson is enough. */
+const easy = (t: Task) => (t.kind === 'add' || t.kind === 'sub') && (!t.a || !t.b || answerOf(t) === 0)
 /** Exercises for one lesson: first what she missed and is due again, then others. Never the same answer twice in a row when it can be helped. */
 export function tasks(stall: string, level: number, n: number, p: Pick<Progress, 'items'>, today: string, rng: Rng = Math.random, not: string[] = []): Task[] {
   const all = pool(stall, level), ids = new Set(all.map(itemOf)), out: Task[] = []
@@ -50,7 +52,8 @@ export function tasks(stall: string, level: number, n: number, p: Pick<Progress,
   const rest = mixed(all.filter(t => !not.includes(itemOf(t)) && !due.some(d => itemOf(d) === itemOf(t))), rng)
   for (const t of due) out.push(t)
   while (out.length < n && rest.length) {
-    const last = out[out.length - 1], i = Math.max(0, rest.findIndex(t => !last || answerOf(t) !== answerOf(last)))
+    const last = out[out.length - 1], fits = (t: Task) => !last || answerOf(t) !== answerOf(last), enough = out.some(easy)
+    let i = rest.findIndex(t => fits(t) && !(enough && easy(t))); if (i < 0) i = Math.max(0, rest.findIndex(fits))
     out.push(...rest.splice(i, 1))
   }
   return out
