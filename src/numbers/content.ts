@@ -19,7 +19,7 @@ export const STALLS: Stall[] = [
   { id: 'train', face: '30+20', name: 'חִבּוּר וְחִסּוּר עַד מֵאָה', tint: '#3fa35a', things: ['tapuz'], tales: [{ line: 'tale_train_1', task: t('add', 30, 20), thing: 'tapuz' }, { line: 'tale_train_2', task: t('sub', 47, 20), thing: 'tapuz' }] },
 ]
 /** Stalls that can be played now. The others stand in the street and open in the coming stages. */
-export const OPEN = ['apples', 'bakery', 'baskets', 'doves', 'scales', 'crates', 'flowers', 'icecream']
+export const OPEN = ['apples', 'bakery', 'baskets', 'doves', 'scales', 'crates', 'flowers', 'icecream', 'store', 'train']
 export const LEVEL_NAMES = ['חֲפָצִים', 'צִיּוּרִים', 'מִסְפָּרִים']
 export const stallKey = (level: number, id: string) => `n${level}_${id}`
 
