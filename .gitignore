@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.env*
+.claude/
+*.blend1
+recordings/
+assets-src/
+recording-sheet.html
+__pycache__/
