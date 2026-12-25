@@ -202,14 +202,16 @@ async function start() {
   }
   /** Vowel marks and handwriting are learned wherever she stands. Afterwards the list opens again, with one more in colour. */
   const study = async (tab: Tab, id: string) => {
-    const at: Point = [her.position.x, her.position.z]; voice.hush()
+    await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
     const fresh = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
     if (fresh === null) return void voice.say(['say_next'])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap(tab, false)
   }
   const LETTER_IDS = PLACES.map(p => p.id)
+  /** The Kotel stays a quiet place: lessons and games chosen there open back in the middle of the village. */
+  const leaveKotel = async () => { if (her.position.z < -12.5) await travel({ stand: [0, 0.5] }) }
   const play = async (game: Game) => {
-    const at: Point = [her.position.x, her.position.z]; voice.hush()
+    await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
     const ended = await teach(signal => playGame({ world: stage, voice, screen, progress, save, signal, at }, game))
     if (ended === null) return void voice.say(['say_next'])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
