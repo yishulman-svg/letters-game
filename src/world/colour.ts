@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { PLACES } from './map'
+import { CORNER, PLACES } from './map'
 
 /** Colour returns as a growing pool of paint around each place. One set of values is shared by every surface. */
 const FULL = 9, ALL = 70, SPEED = 3.4
-export const pools = { value: [...PLACES.map(p => new THREE.Vector3(p.centre[0], p.centre[1], 0)), new THREE.Vector3(0, 0, 4.2)] }
+export const pools = { value: [...PLACES.map(p => new THREE.Vector3(p.centre[0], p.centre[1], 0)), new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(...CORNER.centre, 4.4)] }
 const goal = pools.value.map(p => p.z)
 
 export function returnColour(done: string[], instantly = false): void {

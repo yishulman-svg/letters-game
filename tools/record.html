@@ -1,0 +1,31 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>הקלטת קולות</title>
+<style>body{font:18px/1.6 Rubik,Arial,sans-serif;max-width:900px;margin:auto;padding:20px;color:#2b2140;background:#fffdf7}h1{font-size:28px}li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #e5dcf0}li div{flex:1}b{font-size:24px;font-weight:500}small{color:#6d6284;display:block}button,select,input{font:inherit;min-height:40px;border-radius:12px;border:1px solid #cbbfe0;background:#fff;padding:4px 14px}button.rec{background:#7c4dff;color:#fff;border:0}button.on{background:#e8403f}ul{list-style:none;padding:0}.bar{display:flex;gap:10px;flex-wrap:wrap;position:sticky;top:0;background:#fffdf7;padding:10px 0}</style>
+<h1>הקלטת קולות</h1><p>ההקלטה נשמרת רק במחשב הזה ומחליפה את הקול הקיים במשחק המקומי. היא לא מתפרסמת מעצמה.</p>
+<div class="bar"><select id="show" aria-label="מה להציג"><option value="missing">רק מה שחסר</option><option value="all">הכול</option></select><input id="find" placeholder="חיפוש" aria-label="חיפוש"><span id="count"></span></div><ul id="list"></ul>
+<script type="module">
+import { LINES } from '/src/content/lines.ts'
+import { fileFor } from '/src/audio/voice.ts'
+const $ = q => document.querySelector(q), mine = new Set(); let rec = null
+const clean = t => t.normalize('NFD').replace(/[\u0591-\u05C7]/g, '')
+function draw() {
+  const ls = LINES.filter(l => ($('#show').value === 'all' || (!fileFor(l.id) && !mine.has(l.id)) ) && (l.id + clean(l.text)).includes(clean($('#find').value)))
+  $('#count').textContent = `${ls.length} שורות`
+  $('#list').replaceChildren(...ls.map(l => {
+    const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), play = document.createElement('button'), go = document.createElement('button')
+    b.textContent = l.text; s.textContent = `${l.group} · ${l.id}${l.hint ? ' · ' + l.hint : ''}`; d.append(b, s)
+    play.textContent = 'לשמוע'; play.disabled = !fileFor(l.id) && !mine.has(l.id); play.onclick = () => new Audio(`/audio/${mine.has(l.id) ? l.id : fileFor(l.id)}.mp3?${Date.now()}`).play()
+    go.className = 'rec'; go.textContent = 'להקליט'
+    go.onclick = async () => {
+      if (rec) return rec.id === l.id && rec.m.stop()
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), m = new MediaRecorder(stream), parts = []; rec = { id: l.id, m }
+        go.classList.add('on'); go.textContent = 'לעצור'; m.ondataavailable = e => parts.push(e.data)
+        m.onstop = async () => { rec = null; stream.getTracks().forEach(t => t.stop()); go.classList.remove('on'); go.textContent = 'שומר…'; const r = await fetch('/record-voice/' + l.id, { method: 'POST', body: new Blob(parts) }); if (r.ok) { mine.add(l.id); play.disabled = false; go.textContent = 'נשמר. להקליט שוב' } else go.textContent = 'לא נשמר. לנסות שוב' }
+        m.start()
+      } catch { rec = null; go.textContent = 'אין גישה למיקרופון' }
+    }
+    li.append(d, play, go); return li
+  }))
+}
+$('#show').onchange = $('#find').oninput = draw; draw()
+</script></html>

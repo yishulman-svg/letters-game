@@ -1,8 +1,9 @@
 import { LINES } from '../content/lines'
 import { KEYS } from '../content/keys'
 import { LETTERS, unlockedUnits } from '../content/letters'
-import { syllableLine, type Sound } from '../content/vowels'
+import { soundOfWear, syllableLine, VOWEL_WORDS, wear, type Sound } from '../content/vowels'
 import { WORDS, type Word } from '../content/words'
+import { LEVELS } from '../learning/levels'
 import { pickChoices } from '../learning/choices'
 import { clusters, strip, units } from '../learning/hebrew'
 import type { Item } from '../learning/mastery'
@@ -52,10 +53,18 @@ export function rankWords(pool: Word[], cost: (w: Word) => number, { items, toda
   }
   return pool.filter(w => ids.has(`word_${w.id}`)).map(w => [score(w), w] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])
 }
-/** Two words: with today's letter, and with as few unmet letters as possible. */
-export const wordsToBuild = (done: string[], target: string, pick: Pick): Word[] => {
-  const known = [...new Set([...done, target])]
-  return rankWords(WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? target) ? 0 : 200) + unmet(w, known) * 25, pick).slice(0, 2)
+const EVERY_WORD = [...new Map([...WORDS, ...VOWEL_WORDS].map(w => [w.id, w])).values()]
+/** Words with today's letter, as many and as long as her level asks for, with as few unmet letters as possible. */
+export const wordsToBuild = (done: string[], target: string, pick: Pick, level = 2): Word[] => {
+  const known = [...new Set([...done, target])], long = level >= 3
+  const length = (w: Word) => { const n = clusters(w.text).length; return long ? Math.max(0, 3 - n) * 60 : Math.max(0, n - (level === 1 ? 2 : 3)) * 60 }
+  return rankWords(long ? EVERY_WORD : WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? (long && target === 'צ' ? 'ץ' : target)) ? 0 : 200) + unmet(w, known) * (long ? 6 : 25) + length(w), pick).slice(0, LEVELS[level - 1].words)
+}
+/** Level 3: the same letter with three different vowels. */
+export function vowelQuestion(letter: string, rng: Rng = Math.random): { target: string; line: string; options: { text: string; line: string }[] } {
+  const signs: [Sound, string][] = [['a', '\u05B8'], ['i', '\u05B4'], ['e', '\u05B5'], ...(letter === 'ו' ? [] : [['o', 'וֹ'], ['u', 'וּ']] as [Sound, string][])]
+  const options = shuffle(signs, rng).slice(0, 3).map(([s, m]) => ({ text: wear(letter, m), line: soundOfWear(letter, s) }))
+  return { ...{ target: options[0].text, line: options[0].line }, options: shuffle(options, rng) }
 }
 
 const SOUNDS: [RegExp, Sound][] = [[/[\u05B7\u05B8\u05B2]/, 'a'], [/\u05B4/, 'i'], [/[\u05B5\u05B6\u05B1]/, 'e'], [/[\u05B9\u05BA\u05B3]/, 'o'], [/\u05BB|\u05D5\u05BC/, 'u']]
@@ -70,13 +79,13 @@ export function pieceSound(cluster: string): string | null {
 }
 
 /** The word's own pieces, shuffled, with one fair extra piece when she knows enough letters. */
-export function wordTiles(word: string, known: string[], rng: Rng = Math.random): string[] {
+export function wordTiles(word: string, known: string[], rng: Rng = Math.random, extra = 1): string[] {
   const own = clusters(word), letters = own.map(c => BASE[strip(c)[0]] ?? strip(c)[0])
   const fair = known.filter(k => k !== 'ץ' && KEYS[k] && !letters.includes(k) && letters.every(l => {
     const x = LETTERS.find(q => q.id === l)
     return !x?.soundsLike.includes(k) && !x?.looksLike.includes(k)
   }))
-  const all = [...own, ...shuffle(fair, rng).slice(0, 1).map(sylText)]
+  const all = [...own, ...shuffle(fair, rng).slice(0, extra).map(sylText)]
   for (let n = 0; n < 8; n++) { const s = shuffle(all, rng); if (s.slice(0, own.length).join() !== own.join()) return s }
   return [...all].reverse()
 }

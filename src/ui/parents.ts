@@ -1,0 +1,57 @@
+import { LETTERS } from '../content/letters'
+import { MARKS } from '../content/vowels'
+import { plainWord } from '../activities/games'
+import { LEVELS, starsOf } from '../learning/levels'
+import { isMastered } from '../learning/mastery'
+import type { Progress } from '../learning/store'
+import type { Settings } from '../audio/voice'
+
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', parent?: Node, cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; parent?.appendChild(e); return e }
+const letterName = (id: string) => id === 'ץ' ? 'צדי סופית' : id
+/** What a stored item is called, for a grown-up. */
+export function itemName(id: string): string {
+  if (id.startsWith('word_')) return plainWord(id.slice(5))
+  if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
+  if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
+  if (id.startsWith('m_')) return MARKS.find(m => m.id === id.slice(2))?.name ?? id
+  if (/^k.$/.test(id)) return `${letterName(id[1])} (בכתב)`
+  return `האות ${letterName(id)}`
+}
+export function summary(p: Progress) {
+  const items = Object.values(p.items), words = items.filter(i => i.id.startsWith('word_'))
+  return { mastered: items.filter(isMastered), practise: items.filter(i => i.days === 0), growing: items.filter(i => i.days === 1), wordsMastered: words.filter(isMastered).length, words: words.length }
+}
+
+/** The page for parents: what she learned, what to practise, sound, and starting over. */
+export function parentPage(card: HTMLElement, p: Progress, settings: Settings, on: { change(s: Settings): void; reset(): void }): void {
+  const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
+  node('h2', 'להורים', page)
+  const letters = node('section', '', page); node('h3', `אותיות: ${p.done.length} מתוך ${LETTERS.length + 1}`, letters)
+  const table = node('div', '', letters, 'letters')
+  for (const id of [...LETTERS.map(l => l.id), 'ץ'].sort((a, b) => a.localeCompare(b, 'he'))) {
+    const stars = starsOf(p, id), d = node('span', '', table, p.done.includes(id) ? 'yes' : ''); node('b', id, d); node('i', LEVELS.map(l => stars.includes(l.id) ? '●' : '○').join(''), d)
+    d.setAttribute('aria-label', `${letterName(id)}: ${stars.length ? `רמות ${stars.join(', ')}` : 'עוד לא התחילה'}`)
+  }
+  node('p', 'העיגולים מראים אילו רמות הושלמו: צלילים, מילים קצרות, מילים ארוכות, כתב.', letters, 'small')
+  const list = (title: string, ids: string[], none: string) => { const c = node('section', '', page); node('h3', title, c); node('p', ids.length ? ids.slice(0, 24).map(itemName).join(' · ') + (ids.length > 24 ? ` ועוד ${ids.length - 24}` : '') : none, c) }
+  list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
+  list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')
+  list(`שולטת (${s.mastered.length})`, s.mastered.map(i => i.id), 'פריט עובר לכאן אחרי תשובה נכונה בשני ימים שונים.')
+  if (p.more.length) list('ניקוד וכתב', p.more.filter(x => /^(m_|k)/.test(x)), 'עוד לא התחילה.')
+
+  const sound = node('section', '', page); node('h3', 'קול', sound)
+  const row = (text: string, input: HTMLInputElement) => { const l = node('label', '', sound); l.append(input, document.createTextNode(text)); return input }
+  const vol = node('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.1'; vol.value = String(settings.volume); row('עוצמה', vol)
+  const spare = node('input'); spare.type = 'checkbox'; spare.checked = settings.spare; row('להשתמש בקול של המכשיר כשחסרה הקלטה', spare)
+  vol.oninput = spare.onchange = () => on.change({ volume: Number(vol.value), spare: spare.checked })
+
+  const about = node('section', '', page); node('h3', 'על המשחק', about)
+  node('p', 'ההתקדמות נשמרת רק במכשיר הזה. אין הרשמה, אין פרסומות ואין איסוף מידע.', about)
+  node('p', 'תנועות הדמויות: KayKit Adventurers מאת Kay Lousberg (CC0). גופנים: Rubik ו־Gveret Levin (SIL OFL 1.1). מנוע: Three.js (MIT). הקולות נוצרו במחשב.', about, 'small')
+  const reset = node('section', '', page), ask = node('button', 'להתחיל מההתחלה', reset, 'plain'); ask.type = 'button'
+  ask.onclick = () => {
+    ask.remove(); node('p', 'כל ההתקדמות תימחק ואי אפשר יהיה לשחזר אותה. למחוק?', reset)
+    const no = node('button', 'לא, לשמור', reset, 'plain main'), yes = node('button', 'כן, למחוק', reset, 'plain'); no.type = yes.type = 'button'
+    no.onclick = () => { reset.replaceChildren(ask) }; yes.onclick = () => on.reset(); no.focus()
+  }
+}

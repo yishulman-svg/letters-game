@@ -2,6 +2,8 @@
 import { smooth, strokesOf } from '/src/activities/strokes.ts'
 import { pieceSound, THINGS } from '/src/activities/plan.ts'
 import { clusters, strip } from '/src/learning/hebrew.ts'
+import { soundOfWear } from '/src/content/vowels.ts'
+const V = [['\u05B8', 'a'], ['\u05B4', 'i'], ['\u05B5', 'e'], ['\u05D5\u05B9', 'o'], ['\u05D5\u05BC', 'u']], soundIs = (t, line) => { const n = t.normalize('NFD'), v = V.find(([m]) => n.slice(1).includes(m)); return !!v && soundOfWear(n[0], v[1]) === line }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const until = async (f, ms = 40000) => { for (let t = 0; t < ms; t += 50) { const v = f(); if (v) return v; await sleep(50) } throw new Error('timeout: ' + f) }
 const send = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, bubbles: true, button: 0 }))
@@ -76,18 +78,26 @@ export async function look(id) { const { PLACES } = await import('/src/world/map
 export const pretend = letters => localStorage.setItem('letters-game', JSON.stringify({ v: 1, done: [...letters], items: {} }))
 
 /** Plays whole lessons one after another without waiting for speech. Results in window.LOG. */
-export async function playAll(ids) {
+export async function playAll(ids, level = 2) {
+  dev.progress.level = level
   const { FINALS } = await import('/src/activities/plan.ts'), { PLACES } = await import('/src/world/map.ts'), { LINES } = await import('/src/content/lines.ts')
   const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], spoken = window.SPOKEN = new Set(), real = dev.voice.say
-  dev.voice.say = async (lines, o) => { for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
+  const { soundOf } = await import('/src/activities/plan.ts'), TEXT = new Map(LINES.map(l => [l.id, l.text])); let heard = []
+  dev.voice.say = async (lines, o) => { heard = lines; for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
   try {
     for (const id of ids) {
       const p = PLACES.find(q => q.id === id), t0 = performance.now(); let at = 'walk'
       try {
         dev.her.position.set(p.stand[0], 0, p.stand[1] + 2); dev.goTo(p.stand); await until(() => step() >= 0, 15000)
-        at = 'trace'; await trace(id); if (FINALS[id]) { at = 'final'; await trace(FINALS[id].shape, 1) }
-        at = 'hunt'; await hunt(id); if (id !== 'ץ') { at = 'syllable'; await syllable(id) } else await until(() => step() === 3)
-        at = 'words'; const words = [await anyWord(), await anyWord()]
+        if (level === 4) {
+          const l = id === 'ץ' ? 'צ' : id, f = l === 'צ' ? 'ץ' : FINALS[l]?.shape; at = 'script'; await trace('k' + l); if (f) await trace('k' + f, 1)
+          at = 'match'; await choose(t => t === l, true); await choose(t => t === l, false); at = 'words'; const ws = [await anyWord(true), await anyWord(true)]
+          at = 'end'; await over(); LOG.push(`${id} ok ${ws.join(' ')}`); continue
+        }
+        at = 'trace'; await trace(id, level === 3 ? 1 : 2); if (FINALS[id] && level < 3) { at = 'final'; await trace(FINALS[id].shape, 1) }
+        at = 'hunt'; await hunt(id); at = 'syllable'; const words = []
+        if (id !== 'ץ') for (let n = 0; n < [0, 3, 1, 2][level]; n++) { at = `syllable ${n}`; await until(() => heard[0]?.startsWith('say_looking') && document.querySelector('.slot.big.next')); const want = heard[1]; heard = []; await sleep(80); const t = [...document.querySelectorAll('.tile')].find(t => level === 3 ? t.textContent === TEXT.get(want) || soundIs(t.textContent, want) : soundOf(t.textContent) === want); t.click(); await sleep(1600) }
+        at = 'words'; for (let n = 0; n < level; n++) words.push(await anyWord())
         at = 'end'; await over(); await until(() => dev.done.includes(id), 3000)
         LOG.push(`${id} ok ${Math.round((performance.now() - t0) / 1000)}s ${words.join(' ')}`)
       } catch (e) { LOG.push(`${id} FAILED at ${at}: ${e.message}`); document.querySelectorAll('.bar .round')[2].click(); await sleep(800) }
@@ -105,4 +115,32 @@ export async function sheet(ids, turns, cols = 6) {
     x.drawImage(dev.renderer.domElement, i % cols * W, Math.floor(i / cols) * H, W - 3, H - 3); x.fillStyle = '#c00'; x.font = '16px sans-serif'; x.fillText(`${id} ${t}`, i % cols * W + 40, Math.floor(i / cols) * H + 18); await sleep(0)
   }
   dev.done.splice(0, dev.done.length, ...was); document.body.append(out)
+}
+
+/** Plays the four games. With `slip`, the first answer in each is wrong. Results in window.LOG. */
+export async function playGames(ids = ['envelopes', 'bingo', 'bridge', 'candles'], slip = true) {
+  const { LINES } = await import('/src/content/lines.ts'), { WORDS } = await import('/src/content/words.ts'), { VOWEL_WORDS } = await import('/src/content/vowels.ts'), { soundOf } = await import('/src/activities/plan.ts')
+  const { KEYS } = await import('/src/content/keys.ts'), known = new Map(LINES.map(l => [l.id, l.text])), LOG = window.LOG = [], real = dev.voice.say; let asked = []
+  dev.voice.say = async lines => { asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
+  try {
+    for (const [n, id] of ids.entries()) {
+      let turns = 0, at = 'open'
+      try {
+        if (!document.querySelector('.card.map')) { document.querySelectorAll('.bar .round')[1].click(); await sleep(100) }
+        document.querySelector('.tab.games').click(); await sleep(100); document.querySelectorAll('.play')[['envelopes', 'bingo', 'bridge', 'candles'].indexOf(id)].click()
+        at = 'play'; let last = null, wrong = slip
+        for (const t0 = performance.now(); performance.now() - t0 < 40000;) {
+          await sleep(60)
+          if (turns && document.querySelector('.card.map')) break
+          const card = document.querySelector('.card.game, .card.bingo'), line = asked.at(-1); if (!card || card.hidden) continue
+          const tiles = [...card.querySelectorAll('.tile:not(:disabled):not(.used), .cell:not(:disabled)')]; if (!tiles.length || tiles.every(t => t === last) || card.querySelector('.won')) continue
+          const want = id === 'bridge' ? (line === 'name_mem_sofit' ? 'ם' : Object.entries(KEYS).find(([, k]) => `name_${k}` === line)?.[0]) : known.get(line)
+          const good = tiles.find(t => t.textContent === want || (id === 'candles' && soundIs(t.textContent, line)) || (id === 'bingo' && line?.startsWith('syl_') && soundOf(t.textContent[0]) === line)); if (!good || good === last) continue
+          if (wrong) { wrong = false; tiles.find(t => t !== good).click(); await sleep(120); continue }
+          last = good; good.click(); turns++; asked = []
+        }
+        LOG.push(`${id} ${document.querySelector('.card.map') ? 'ok' : 'NOT FINISHED'} after ${turns}`)
+      } catch (e) { LOG.push(`${id} FAILED at ${at}: ${e.message}`) }
+    }
+  } finally { dev.voice.say = real; LOG.push('END') }
 }

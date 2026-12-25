@@ -58,11 +58,11 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   const strike = () => { for (const p of props.splice(0)) p.removeFromParent(); for (const f of ticks.splice(0)) world.ticks.delete(f) }
 
   /** Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
-  async function buildWord(w: Word, known: string[], script = false) {
+  async function buildWord(w: Word, known: string[], script = false, extra = 1) {
     const line = `word_${w.id}`, pieces = script ? [...strip(w.text)] : clusters(w.text); let clean = true
     progress.recent = [...progress.recent.filter(x => x !== w.id), w.id].slice(-12); save()
     void voice.say([script ? 'say_script_word' : 'say_build', line], { signal })
-    await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known), signal, {
+    await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known, Math.random, extra), signal, {
       right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([s], { signal }); else { voice.hush(); voice.chime(i) } },
       wrong: () => { clean = false; void voice.say(['say_again', line], { signal }) },
     }, script ? w.text : undefined); check()

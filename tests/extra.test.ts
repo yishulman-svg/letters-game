@@ -70,6 +70,6 @@ describe('different wordings', () => {
 
 it('opens progress saved before these lessons existed', () => {
   const old = { getItem: () => JSON.stringify({ v: 1, done: ['ב'], items: {} }), setItem() {} } as unknown as Storage
-  expect(loadProgress(old)).toEqual({ v: 1, done: ['ב'], items: {}, more: [], recent: [] })
+  expect(loadProgress(old)).toEqual({ v: 1, done: ['ב'], items: {}, more: [], recent: [], level: 2 })
 })
 it('lists every place in alphabet order', () => { expect([...ALEFBET].sort()).toEqual([...ORDER].sort()); expect(ALEFBET).toEqual([...ALEFBET].sort((a, b) => a.localeCompare(b, 'he'))) })

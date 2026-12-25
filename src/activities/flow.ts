@@ -8,10 +8,12 @@ import type { Screen } from '../ui/screen'
 import type { Place } from '../world/map'
 import { bounce, craft, ease, Left, type World } from './craft'
 import { makeLetter, makeThing } from '../world/things'
-import { FINALS, huntRound, KEYS, soundOf, sylText, textOf, wordsToBuild } from './plan'
+import { LEVELS, levelKey } from '../learning/levels'
+import type { Step } from '../ui/screen'
+import { FINALS, huntRound, KEYS, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
 import { SCENES } from './stories'
 
-export interface Lesson { place: Place; world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; coloured(): void }
+export interface Lesson { place: Place; world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; coloured(): void; /** 1 to 3; level 4 is the handwriting lesson */ level: number }
 
 const FRONT = new THREE.Vector3(0, 0, 1), toEye = new THREE.Vector3()
 const praise = () => 'yes_1' // the voice picks one of several
@@ -21,6 +23,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   const { place, world, voice, screen, progress, signal } = l
   const id = place.id, key = KEYS[id], syl = soundOf(id), isEnd = id === 'ץ', [sx, sz] = place.stand
   const known = [...new Set([...progress.done, id])], solid = LETTERS.map(x => x.id).filter(x => progress.items[x] && isMastered(progress.items[x]))
+  const level = l.level, steps: Step[] = level === 3 && progress.done.includes(id) ? ['trace', 'hunt', 'build'] : ['story', 'trace', 'hunt', 'build']
   const { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
   /** The story's object floats up and turns into the letter. */
   const morph = async (o: THREE.Object3D, hide = true) => {
@@ -33,7 +36,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   }
 
   async function story() {
-    screen.activity('story')
+    screen.activity('story', steps)
     const line = textOf(`story_${key}`), turn = line.indexOf(':') / line.length
     let change = () => {}
     if (id === 'ב') {
@@ -63,13 +66,13 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   }
 
   async function write() {
-    screen.activity('trace'); void voice.say(['say_trace'], { signal })
-    for (const guided of [true, false]) {
+    screen.activity('trace', steps); void voice.say(['say_trace'], { signal })
+    for (const guided of level < 3 ? [true, false] : [false]) { // in level 3 she writes without help
       await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
       await say([syl])
     }
     const last = FINALS[id]
-    if (last) { // the shape it takes at the end of a word
+    if (last && level < 3) { // the shape it takes at the end of a word
       void voice.say(['say_final', last.name], { signal })
       await screen.trace(last.shape, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
       await say([last.name])
@@ -78,7 +81,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   }
 
   async function hunt() {
-    screen.activity('hunt'); world.pose('idle'); world.gabiAt([sx - 1.6, sz + 0.1])
+    screen.activity('hunt', steps); world.pose('idle'); world.gabiAt([sx - 1.6, sz + 0.1])
     const cam = world.camera, group = new THREE.Group(), D = 5; cam.add(group); props.push(group)
     const veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#fff6ea', transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, fog: false })); veil.position.z = -D - 0.8; group.add(veil)
     const items = huntRound(id).map(t => {
@@ -122,22 +125,28 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   }
 
   async function read() {
-    screen.activity('build'); world.pose('idle')
-    if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
-    const letters = pickChoices({ target: id, known, count: 3, kind: 'sound', solid })
-    void voice.say(['say_looking', syl], { signal })
-    await screen.choose(letters, id, sylText(id), signal, { right: () => { voice.chime(2); void voice.say([syl], { signal }) }, wrong: x => void voice.say(['say_chose', soundOf(x), 'say_looking', syl], { signal }) }); check()
+    screen.activity('build', steps); world.pose('idle')
+    if (!isEnd && level === 3) for (const _ of [1, 2]) { // the same letter with other vowels
+      const q = vowelQuestion(id); void voice.say(['say_looking', q.line], { signal })
+      await screen.choose(q.options.map(o => o.text), q.target, q.target, signal, { right: () => { voice.chime(2); void voice.say([q.line], { signal }) }, wrong: x => void voice.say(['say_chose', q.options.find(o => o.text === x)!.line, 'say_looking', q.line], { signal }) }, { start: `<i>${id}</i>` }); check()
+    } else if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
+      const pool = known.length > 3 ? known : LETTERS.map(x => x.id).filter(x => x !== 'ץ')
+      const asked = level === 1 ? [id, pickChoices({ target: id, known: pool, count: 2, kind: 'sound', solid }).find(x => x !== id) ?? id, id] : [id]
+      for (const q of asked) {
+        const s = soundOf(q); void voice.say(['say_looking', s], { signal })
+        await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); void voice.say([s], { signal }) }, wrong: x => void voice.say(['say_chose', soundOf(x), 'say_looking', s], { signal }) }); check()
+      }
     }
-    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent })) await buildWord(w, known)
+    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) await buildWord(w, known, false, LEVELS[level - 1].extra)
     screen.clear()
   }
 
-
   try {
     world.gabiAt([sx - 1.1, sz + 1.5]); screen.tint(place.tint)
-    await story(); await write(); strike(); await hunt(); strike(); await read()
+    if (steps.includes('story')) await story(); await write(); strike(); await hunt(); strike(); await read()
     const fresh = !progress.done.includes(id)
-    if (fresh) { progress.done.push(id); l.save() }
+    if (fresh) progress.done.push(id)
+    if (!progress.more.includes(levelKey(level, id))) progress.more.push(levelKey(level, id)); l.save()
     strike(); screen.activity(null); world.pose('cheer'); l.coloured()
     return fresh
   } catch (e) { if (e instanceof Left || signal.aborted) return false; throw e } finally { strike(); screen.activity(null) }

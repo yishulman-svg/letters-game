@@ -71,7 +71,7 @@ export function scriptChoices(letter: string, rng: Rng = Math.random): string[] 
 /** Words for handwriting: with this letter, and short ones first. */
 const scriptWords = (letter: string) => [...WORDS, ...VOWEL_WORDS.filter(v => !WORDS.some(w => w.id === v.id))].filter(w => { const t = strip(w.text); return t.includes(letter) || t.includes(FINALS[letter]?.shape ?? (letter === 'צ' ? 'ץ' : letter)) })
 /** One handwritten letter: see it next to print, write it, find it, and build a word in handwriting. */
-export async function playScript(l: Setting, letter: string): Promise<boolean> {
+export async function playScript(l: Setting, letter: string, count = 1): Promise<boolean> {
   const { screen, voice, signal, world, progress } = l, { check, say, wait, learn, strike, buildWord, today } = craft(l), id = `k${letter}`, name = `name_${KEYS[letter]}`
   const final = letter === 'צ' ? { shape: 'ץ', name: 'name_tzadi_sofit' } : FINALS[letter]
   try {
@@ -93,8 +93,8 @@ export async function playScript(l: Setting, letter: string): Promise<boolean> {
     learn(id, clean)
 
     screen.activity('build', SCRIPT_STEPS)
-    const [w] = rankWords(scriptWords(letter), w => strip(w.text).length * 4, { items: progress.items, today, recent: progress.recent })
-    if (w) await buildWord(w, progress.done, true)
+    const words = rankWords(scriptWords(letter), w => strip(w.text).length * 4, { items: progress.items, today, recent: progress.recent }).slice(0, count)
+    for (const w of words) await buildWord(w, progress.done, true)
     return finish(l, id)
   } catch (e) { if (e instanceof Left || signal.aborted) return false; throw e } finally { strike(); screen.activity(null) }
 }

@@ -1,4 +1,5 @@
 import { strip } from '../learning/hebrew'
+import { LEVELS } from '../learning/levels'
 import { smooth, strokesOf, Tracer, type Pt } from '../activities/strokes'
 
 const ICON: Record<string, string> = {
@@ -9,6 +10,12 @@ const ICON: Record<string, string> = {
   walk: '<circle cx="12" cy="6" r="3" fill="currentColor"/><path d="M12 10c-3 0-4 3-4.5 9h9C16 13 15 10 12 10z" fill="currentColor"/>',
   turn: '<path d="M19 12a7 7 0 1 1-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17.8 2.8v4.8H13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   compass: '<path d="M12 2.5l4 9.5H8z" fill="#e8403f"/><path d="M12 21.5L8 12h8z" fill="#b3a5cb"/>',
+  game: '<rect x="3" y="3" width="8" height="8" rx="2.5" fill="#e8407f"/><circle cx="17" cy="7" r="4.2" fill="#19b5a5"/><path d="M7 13l4.5 8h-9z" fill="#ff8a1f"/><rect x="13" y="13" width="8" height="8" rx="2.5" fill="#7c4dff"/>',
+  envelopes: '<rect x="2" y="5" width="20" height="14" rx="2.5" fill="#d9c9ff"/><path d="M3 6.500l9 7 9-7" fill="none" stroke="#7c4dff" stroke-width="2" stroke-linejoin="round"/><path d="M12 12.500c-4-3-2-6 0-4 2-2 4 1 0 4z" fill="#e8407f"/>',
+  bingo: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<rect x="${2.5 + (i % 3) * 6.6}" y="${2.5 + Math.floor(i / 3) * 6.6}" width="5.6" height="5.6" rx="1.5" fill="${[2, 4, 6].includes(i) ? '#ff8a1f' : '#c9bde0'}"/>`).join(''),
+  bridge: '<path d="M2 17h20" stroke="#8a5230" stroke-width="2.6" stroke-linecap="round"/><path d="M2 8q10 9 20 0M6 11v6M10 13v4M14 13v4M18 11v6" fill="none" stroke="#19b5a5" stroke-width="1.8"/>',
+  candles: '<path d="M3 17h18M12 17v4M8 21h8" stroke="#d9a520" stroke-width="2.2" stroke-linecap="round"/><path d="M5 17v-6M8.5 17v-6M12 17V8M15.5 17v-6M19 17v-6" stroke="#3f7df5" stroke-width="2"/><g fill="#ffb52e"><circle cx="5" cy="8.5" r="1.5"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="12" cy="5.5" r="1.7"/><circle cx="15.5" cy="8.5" r="1.5"/><circle cx="19" cy="8.5" r="1.5"/></g>',
+  corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   trace: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -21,9 +28,9 @@ const STEPS: [Step, string][] = [['story', 'סיפור'], ['trace', 'כתיבה'
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
-export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open' }
-export type Tab = 'letters' | 'vowels' | 'script'
-const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'אותיות כתב']]
+export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[] }
+export type Tab = 'letters' | 'vowels' | 'script' | 'games'
+const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['games', svg('game'), 'משחקים']]
 
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
@@ -75,13 +82,42 @@ export class Screen {
     if (!step) this.clear()
   }
   /** The chooser: print letters, vowel marks and handwriting, each on its own tab. */
-  letters(tab: Tab, stops: Stop[], pick: (id: string) => void, turn: (tab: Tab) => void) {
-    const card = this.open('map'), tabs = el('div', 'tabs', card), grid = el('div', `stops ${tab}`, card)
+  letters(tab: Tab, stops: Stop[], pick: (id: string) => void, turn: (tab: Tab) => void, o: { level: number; hint: number | null; setLevel(n: number): void; parents(): void }) {
+    const card = this.open('map'), tabs = el('div', 'tabs', card)
     this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור')
     for (const [id, face, label] of TABS) { const b = button(`tab ${id}`, label, `<b>${face}</b><span>${label}</span>`, tabs); b.setAttribute('aria-pressed', String(id === tab)); b.onclick = () => turn(id) }
+    if (tab === 'letters') {
+      const levels = el('div', 'levels', card); levels.setAttribute('role', 'group'); levels.setAttribute('aria-label', 'רמה')
+      for (const l of LEVELS) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
+    }
+    const grid = el('div', `stops ${tab}`, card)
     for (const s of stops) {
-      const b = button(`stop ${s.state}`, s.label, s.face, grid)
+      if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
+      const b = button(`stop ${s.state}`, s.label, s.face + (s.stars?.length ? `<i class="dots">${LEVELS.map(l => `<u class="${s.stars!.includes(l.id) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id)
+    }
+    if (tab === 'games') this.hold(button('grownups', 'להורים: ללחוץ שלוש שניות', '<span>להורים: לחיצה ארוכה</span>', card), 3000, o.parents)
+  }
+  /** Runs only after pressing for `ms`, so a small child does not open it by accident. */
+  private hold(b: HTMLButtonElement, ms: number, then: () => void) {
+    let t = 0
+    const start = () => { if (t) return; b.style.setProperty('--ms', `${ms}ms`); b.classList.add('held'); t = window.setTimeout(() => { stop(); then() }, ms) }
+    const stop = () => { clearTimeout(t); t = 0; b.classList.remove('held') }
+    b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = b.onblur = stop
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() } }; b.onkeyup = stop; b.oncontextmenu = e => e.preventDefault()
+  }
+  /** An empty page inside the chooser's frame. */
+  page(cls: string): HTMLElement { const c = this.open(cls); this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור'); return c }
+  /** Nine squares; the middle one is a gift and already marked. */
+  board(cells: string[], signal: AbortSignal) {
+    const card = this.open('bingo'), all = cells.map((c, i) => { const b = button('cell', c || 'מתנה', c || svg('corner'), card); b.onclick = () => { const f = waiting; waiting = null; f?.(i) }; if (!c) { b.classList.add('on'); b.disabled = true } return b })
+    let waiting: ((i: number) => void) | null = null
+    signal.addEventListener('abort', () => waiting?.(-1), { once: true })
+    return {
+      tap: () => new Promise<number>(r => { if (signal.aborted) r(-1); else waiting = r }),
+      mark: (i: number) => { all[i].classList.add('on'); all[i].disabled = true },
+      shake: (i: number) => { const b = all[i]; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no') },
+      win: (line: number[]) => line.forEach((i, n) => setTimeout(() => all[i].classList.add('won'), n * 180)),
     }
   }
   /** A soft curtain while she is carried to a far place. */
@@ -161,8 +197,9 @@ export class Screen {
     })
   }
   /** Choose the piece that fits; it then fills the frame. `start` is what the frame shows before. */
-  choose(options: string[], target: string, joined: string, signal: AbortSignal, cb: { right(): void; wrong(option: string): void }, look: { start?: string; frame?: string; tiles?: string } = {}): Promise<void> {
-    const card = this.open('build'), row = el('div', 'slots', card), slot = el('span', `slot big next ${look.frame ?? ''}`, row), tray = el('div', `tiles ${look.tiles ?? ''}`, card)
+  choose(options: string[], target: string, joined: string, signal: AbortSignal, cb: { right(tile: HTMLElement): void; wrong(option: string): void }, look: { start?: string; frame?: string; tiles?: string; /** a picture instead of the frame */ scene?: HTMLElement } = {}): Promise<void> {
+    const card = this.open(look.scene ? 'build game' : 'build'), row = el('div', 'slots', card), slot = el('span', `slot big next ${look.frame ?? ''}`, row), tray = el('div', `tiles ${look.tiles ?? ''}`, card)
+    if (look.scene) row.replaceWith(look.scene)
     slot.innerHTML = look.start ?? `<i>${'\u25CC' + '\u05B8'}</i>`
     return new Promise(done => {
       signal.addEventListener('abort', () => done(), { once: true })
@@ -172,7 +209,7 @@ export class Screen {
         b.onclick = () => {
           if (over) return
           if (x !== target) { b.classList.add('no'); b.disabled = true; setTimeout(() => b.classList.add('used'), 500); cb.wrong(x); return }
-          over = true; b.classList.add('used'); if (joined) { slot.className = `slot big full ${look.tiles ?? ''}`; slot.textContent = joined } else slot.classList.add('full'); slot.classList.remove('next'); cb.right(); setTimeout(done, 1500)
+          over = true; b.classList.add('used'); if (joined) { slot.className = `slot big full ${look.tiles ?? ''}`; slot.textContent = joined } else slot.classList.add('full'); slot.classList.remove('next'); cb.right(b); setTimeout(done, look.scene ? 1300 : 1500)
         }
       }
     })

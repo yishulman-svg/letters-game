@@ -28,6 +28,7 @@ export function vary(id: string, rng: () => number = Math.random, recordedOnly =
 }
 
 
+export interface Settings { volume: number; /** let the device read lines that have no recording */ spare: boolean }
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
 /** Speaks lines one after another and shows their text. One player is reused, so one tap allows sound on phones. */
@@ -37,6 +38,8 @@ export class Voice {
   private stop: (() => void) | null = null
   private last: string[] = []
   private ctx: AudioContext | null = null
+  private set: Settings = { volume: 1, spare: true }
+  settings(s: Settings) { this.set = s; this.el.volume = s.volume; this.el.muted = s.volume === 0 }
   constructor(private show: (text: string) => void) {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.el.pause(); synth?.pause() } else synth?.resume(); if (!document.hidden) { if (this.stop && this.el.src) this.el.play().catch(() => {}) } })
   }
@@ -53,7 +56,7 @@ export class Voice {
   async say(lines: string[], o: SayOptions = {}): Promise<void> {
     const ids = lines.map(id => vary(id))
     this.stop?.()
-    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_'))) this.last = ids
+    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = ids
     let live = true
     const end = () => { live = false }
     this.stop = end
@@ -105,8 +108,8 @@ export class Voice {
       o.signal?.addEventListener('abort', cut)
       const file = fileFor(id)
       if (!file) {
-        silent = true; el.pause(); const v = hebrew(), words = standIn(id)
-        if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.onerror = () => { speech = null }; speech.onend = () => { if (spent > quiet * 0.35) finish(); else speech = null } /* some devices end at once without a sound: then the text stays long enough to read */; synth!.speak(speech) }
+        silent = true; el.pause(); const v = this.set.spare && this.set.volume ? hebrew() : undefined, words = standIn(id)
+        if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.volume = this.set.volume; speech.onerror = () => { speech = null }; speech.onend = () => { if (spent > quiet * 0.35) finish(); else speech = null } /* some devices end at once without a sound: then the text stays long enough to read */; synth!.speak(speech) }
         return
       }
       el.src = this.files.get(file) ?? url(file)
@@ -116,10 +119,11 @@ export class Voice {
 
   /** Small soft bell; higher steps for progress. There is no "wrong" sound. */
   chime(step = 0) {
+    if (!this.set.volume) return
     try {
       const c = this.ctx ??= new AudioContext(); void c.resume()
       const f = 523.25 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(step, 5)] / 12), t = c.currentTime
-      for (const [m, v] of [[1, 0.09], [2, 0.03]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.75) }
+      for (const [m, loud] of [[1, 0.09], [2, 0.03]]) { const v = loud * this.set.volume; const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.75) }
     } catch { /* a missing bell is fine */ }
   }
 }

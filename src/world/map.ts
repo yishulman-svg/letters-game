@@ -43,9 +43,12 @@ export const BOXES: [number, number, number, number, number][] = [
   [16.6, 52.6, 23.4, 55.8, 2.9], [6.6, 52, 13.4, 56, 2.4], [-3.8, 52.2, 3.8, 54.9, 2.4], [-13, 52.2, -7, 55.4, 4.2], [-23.6, 52, -16.4, 55.2, 3.8], [-2.8, 68.7, 2.8, 69.5, 3.3], // ו צ ז ט ס ץ
   [9, 3.9, 15, 7, 4.8], [17.5, -6, 20.6, 4, 4], [-10.4, 5.3, -7.6, 5.9, 2.6],
 ]
+/** Her own corner, west of the balloon garden. She stands in front, the stools make a half circle behind. */
+export const CORNER = { centre: [-15.5, 12.5] as Point, stand: [-15.5, 13.4] as Point }
+export const CORNER_STOOLS: Point[] = [3, 4, 2, 5, 1, 6, 0, 7].map(i => { const a = Math.PI * (1.04 + i * 0.92 / 7); return [CORNER.centre[0] + Math.cos(a) * 2.55, CORNER.centre[1] + Math.sin(a) * 2.2] })
 /** Round obstacles [x, z, radius, height]. */
 export const ROUNDS: [number, number, number, number][] = [
-  [10, 22.1, 2.5, 2.2], ...([22, 38, 54].flatMap(z => [-15, 15].map(x => [x, z, 0.3, 0])) as [number, number, number, number][]), ...([28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, z, 0.1, 0])) as [number, number, number, number][]),
+  ...CORNER_STOOLS.map(([x, z]) => [x, z, 0.42, 0] as [number, number, number, number]), [10, 22.1, 2.5, 2.2], ...([22, 38, 54].flatMap(z => [-15, 15].map(x => [x, z, 0.3, 0])) as [number, number, number, number][]), ...([28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, z, 0.1, 0])) as [number, number, number, number][]),
   [3.5, -9.2, 2.5, 3], [-17, -1, 1.8, 6.5], [15.4, -3.9, 0.7, 0.9], [8.1, 6.9, 0.15, 0],
   ...([[-4.6, 4.2], [4.4, 4.6], [-12, -4.6], [9.4, -4.2], [-14, 5], [-4.1, 9.2], [15.2, 2.7]] as Point[]).map(([x, z]) => [x, z, 0.3, 0] as [number, number, number, number]),
   ...([[-22, -10], [-18.6, -10.1], [7.6, -10.4], [18, -10.2], [21.5, -10], [-19.6, -1.8]] as Point[]).map(([x, z]) => [x, z, 0.45, 0] as [number, number, number, number]),
@@ -63,6 +66,6 @@ const BARE = [[-26, -30, 26, -11.2], [8.4, 3.5, 15.6, 7.2], [16.8, -6.5, 22, 4.5
   [16.3, 20.6, 23.7, 23.4], [7.2, 19.4, 12.8, 24.8], [-3.6, 19.8, 3.6, 24.3], [-13.5, 20, -6.5, 23.6], [-13.7, 35.8, -6.3, 40.2], [-3.4, 34.8, 3.4, 40.2], [6.3, 36.2, 13.7, 40], [16.3, 36, 23.7, 40.1],
   [16.6, 53, 23.4, 56], [6.5, 51.9, 13.5, 56.2], [-1.6, 52, 3.4, 54.8], [-13, 52.2, -7, 55.5], [-23.7, 51.6, -16.3, 56.2], [-2.8, 68.6, 2.8, 70.4]]
 export const isMeadow = (x: number, z: number): boolean =>
-  Math.hypot(x, z) > 3.35 && PADS.every(([a, b]) => Math.hypot(x - a, z - b) > 1.85) &&
+  Math.hypot(x, z) > 3.35 && Math.hypot(x - CORNER.centre[0], z - CORNER.centre[1]) > 3.1 && PADS.every(([a, b]) => Math.hypot(x - a, z - b) > 1.85) &&
   BARE.every(([a, b, c, d]) => x < a || x > c || z < b || z > d) &&
   ROADS.every(([[a, b], [c, d]]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return Math.hypot(x - a - t * u, z - b - t * v) > 0.95 })
