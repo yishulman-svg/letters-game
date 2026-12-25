@@ -19,8 +19,12 @@ export function returnColour(done: string[], instantly = false): void {
   const all = spots.every(p => done.includes(p.id))
   spots.forEach((p, i) => { goal[i] = done.includes(p.id) ? (all ? ALL : FULL) : 0; if (instantly) pools.value[i].z = goal[i] })
 }
+/** For the story: 1 = the whole land is painted, 0 = as it really is. While it is set, nothing grows by itself. */
+let whole = 0
+export function paintAll(k: number): void { whole = k; pools.value.forEach((p, i) => { p.z = goal[i] + Math.max(0, 62 - goal[i]) * k * k }) }
 /** Says whether colour is still spreading. */
 export function growColour(dt: number): boolean {
+  if (whole > 0) return true
   pools.value.forEach((p, i) => { p.z = Math.min(goal[i], p.z + dt * SPEED * (goal[i] > FULL ? 4 : 1)) })
   return pools.value.some((p, i) => p.z < goal[i])
 }
@@ -35,6 +39,20 @@ void seeThrough(vec3 p){
   if(hide>fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))) discard;
 }`
 
+/** The air: x = time, y = how dark it is (0 day, 1 evening), z = how strong the shadows of the clouds are. */
+export const air = { value: new THREE.Vector4(0, 0, 1, 0) }
+/** Lamps and lanterns near her: a place and how bright. They are painted into the surfaces, so that many cost no more than one. */
+export const LAMPS = 10
+export const lamps = { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0)) }
+/** GLSL: `airy(light, paint, worldPosition)` adds cloud shadows by day and lamplight in the evening. */
+export const AIR = /* glsl */`
+uniform vec4 uAir; uniform vec4 uLamps[${LAMPS}];
+float an(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
+vec3 airy(vec3 light, vec3 paint, vec3 p){
+  float c=an(p.xz*.075+vec2(uAir.x*.045,uAir.x*.02))*.7+an(p.xz*.19+vec2(uAir.x*.07,3.))*.3; light*=1.-.2*smoothstep(.48,.72,c)*uAir.z*(1.-uAir.y);
+  if(uAir.y>.01){ float k=0.; for(int i=0;i<${LAMPS};i++){ vec3 d=p-uLamps[i].xyz; k+=uLamps[i].w/(1.+dot(d,d)*.55); } light+=(paint*.85+.02)*vec3(1.,.66,.3)*min(k,1.7)*uAir.y; }
+  return light;
+}`
 /** GLSL: `faded(colour, worldPosition)` gives the pencil-and-paper look wherever paint has not arrived. */
 export const FADED = /* glsl */`
 uniform vec3 uPools[${pools.value.length}];

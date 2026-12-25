@@ -7,6 +7,8 @@ const ICON: Record<string, string> = {
   map: '<path d="M9 5L4 7.2v12L9 17l6 2.2 5-2.2V5l-5 2.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 5v12M15 7.2v12" stroke="currentColor" stroke-width="2"/>',
   top: '<path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/>',
   walk: '<circle cx="12" cy="6" r="3" fill="currentColor"/><path d="M12 10c-3 0-4 3-4.5 9h9C16 13 15 10 12 10z" fill="currentColor"/>',
+  sun: '<circle cx="12" cy="12" r="4.600" fill="#ffb01f"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100" stroke="#ffb01f" stroke-width="2.200" stroke-linecap="round"/>',
+  moon: '<path d="M19.500 14.800A8.300 8.300 0 1 1 10 4.200a6.800 6.800 0 0 0 9.500 10.600z" fill="#5b6bd6"/><path d="M17 3.500l.9 2.100 2.100.9-2.100.9L17 9.500l-.9-2.100-2.100-.9 2.100-.9z" fill="#ffc93c"/>',
   turn: '<path d="M19 12a7 7 0 1 1-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17.8 2.8v4.8H13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   compass: '<path d="M12 2.5l4 9.5H8z" fill="#e8403f"/><path d="M12 21.5L8 12h8z" fill="#b3a5cb"/>',
   game: '<rect x="3" y="3" width="8" height="8" rx="2.5" fill="#e8407f"/><circle cx="17" cy="7" r="4.2" fill="#19b5a5"/><path d="M7 13l4.5 8h-9z" fill="#ff8a1f"/><rect x="13" y="13" width="8" height="8" rx="2.5" fill="#7c4dff"/>',
@@ -19,6 +21,11 @@ const ICON: Record<string, string> = {
   nenvelopes: '<rect x="2" y="5" width="20" height="14" rx="2.500" fill="#ffe0b0"/><path d="M3 6.500l9 7 9-7" fill="none" stroke="#ff8a1f" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.500" r="5" fill="#ff8a1f"/><path d="M12 11v5M9.500 13.500h5" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>',
   corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
   help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
+  flag: '<path d="M6 21.500V3" stroke="#8a5230" stroke-width="2.200" stroke-linecap="round"/><path d="M6 3.500c4-2 7 2 13 .3-1.600 2.700-1.600 5 0 7.700-6 1.700-9-2.300-13-.3z" fill="#e8407f"/>',
+  books: '<path d="M3 5.500c3.500-.8 6.500-.3 9 1.600v13c-2.500-1.900-5.500-2.400-9-1.600z" fill="#19b5a5"/><path d="M21 5.500c-3.500-.8-6.500-.3-9 1.600v13c2.500-1.900 5.500-2.400 9-1.600z" fill="#ff8a1f"/>',
+  film: '<rect x="2.500" y="4.500" width="19" height="15" rx="3.500" fill="#5b6bd6"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/>',
+  next: '<path d="M14.500 5.500L8 12l6.500 6.500" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/>',
+  skip: '<path d="M19 6v12L10.500 12zM11 6v12L2.500 12z" fill="currentColor"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   do: '<circle cx="6" cy="8" r="3.4" fill="currentColor"/><circle cx="15" cy="8" r="3.4" fill="currentColor"/><path d="M4 15h16l-2 5.500H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -34,9 +41,9 @@ const STEPS: [Step, string][] = [['story', 'סיפור'], ['do', 'מזיזות �
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
-export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[] }
-export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'games'
-const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['numbers', '12', 'מספרים'], ['games', svg('game'), 'משחקים']]
+export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string }
+export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'books' | 'games'
+const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['numbers', '12', 'מספרים'], ['books', svg('books'), 'ספרים'], ['games', svg('game'), 'משחקים']]
 
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
@@ -51,10 +58,14 @@ export class Screen {
   private nav = el('div', 'nav', this.root)
   private high = button('round', 'מבט מלמעלה', svg('top'), this.nav)
   private spin = button('round', 'לסובב', svg('turn'), this.nav)
+  private trip = button('round', 'המסע של היום', svg('flag'), this.nav)
+  private day = button('round', 'לעבור לערב', svg('moon'), this.nav)
   private north = button('round', 'לחזור למבט הרגיל', svg('compass'), this.nav)
   private ask = button('round', 'איך משחקים?', svg('help'), this.nav)
   onHelp = () => {}
   onTop = () => {}
+  onDay = () => {}
+  onTrip = () => {}
   onTurn = () => {}
   onStraight = () => {}
   onAgain = () => {}
@@ -62,17 +73,24 @@ export class Screen {
   onRepeat = () => {}
   onMap = () => {}
   constructor() {
-    this.high.onclick = () => this.onTop(); this.spin.onclick = () => this.onTurn(); this.north.onclick = () => this.onStraight(); this.nav.hidden = true
+    this.high.onclick = () => this.onTop(); this.spin.onclick = () => this.onTurn(); this.day.onclick = () => this.onDay(); this.trip.onclick = () => this.onTrip(); this.north.onclick = () => this.onStraight(); this.nav.hidden = true
     this.bar.hidden = this.card.hidden = this.again.hidden = true
     this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap(); this.ask.onclick = () => this.onHelp()
   }
   /** The buttons for looking around. The needle always shows where north is. */
-  looking(show: boolean, top: boolean, turned: boolean, yaw: number) {
+  looking(show: boolean, top: boolean, turned: boolean, yaw: number, evening = false, trip = false) {
     this.nav.hidden = !show; if (!show) return
+    this.trip.hidden = !trip
+    if (this.day.dataset.now !== String(evening)) { this.day.dataset.now = String(evening); this.day.innerHTML = svg(evening ? 'sun' : 'moon'); this.day.setAttribute('aria-label', evening ? 'לעבור לבוקר' : 'לעבור לערב') }
     if (this.high.dataset.on !== String(top)) { this.high.dataset.on = String(top); this.high.innerHTML = svg(top ? 'walk' : 'top'); this.high.setAttribute('aria-label', top ? 'לחזור ללכת' : 'מבט מלמעלה') }
     this.north.hidden = !turned; (this.north.firstElementChild as SVGElement).style.transform = `rotate(${yaw}rad)`
   }
   say(text: string) { this.note.textContent = text }
+  /** A scene of the story: dark edges above and below, and one button to go on without it. */
+  film(on: boolean) {
+    document.body.classList.toggle('film', on); this.close.innerHTML = svg(on ? 'skip' : 'close'); this.close.setAttribute('aria-label', on ? 'לדלג' : 'לצאת לטייל')
+    this.steps.hidden = true; this.close.hidden = !on; this.map.hidden = on; if (on) this.clear()
+  }
   tint(c: string) { this.root.style.setProperty('--tint', c) }
 
   /** The first tap also lets the browser play sound. */
@@ -102,6 +120,7 @@ export class Screen {
     const grid = el('div', `stops ${tab}`, card)
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
+      if (tab === 'books') { const b = button(`book ${s.state}`, s.label, `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>`, grid); b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id); continue }
       const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<bdi dir="ltr">${s.face.replace('<', '&lt;')}</bdi><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id)
     }
@@ -251,6 +270,34 @@ export class Screen {
   }
   /** A whole word with one of its letters in colour. */
   inside(pieces: string[], i: number) { const c = this.open('word inside'), s = el('strong', '', c); pieces.forEach((p, n) => { el('span', n === i ? 'here' : '', s).textContent = p }) }
+  /** One sentence of a book. Each word can be tapped to hear it. `ready`: she has read it. `next`: she wants the next page. */
+  read(words: string[], [at, all]: [number, number], signal: AbortSignal, hear: (i: number) => void) {
+    const card = this.open('read'), row = el('div', 'line', card), foot = el('div', 'foot', card), dots = el('span', 'pages', foot, Array.from({ length: all }, (_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')), go = button('play go', 'קראתי', `${svg('ok')}<b>קָרָאתִי</b>`, foot)
+    dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `עמוד ${at + 1} מתוך ${all}`)
+    const parts = words.map((w, i) => { const b = button('say', w, w, row); b.onclick = () => hear(i); return b })
+    const press = () => new Promise<void>(done => { signal.addEventListener('abort', () => done(), { once: true }); go.onclick = () => { go.onclick = null; done() } })
+    return {
+      ready: press(),
+      light: (i: number) => { go.style.visibility = 'hidden'; parts.forEach((b, n) => b.classList.toggle('lit', n === i)) },
+      next: () => { go.innerHTML = `${svg('next')}<b>הָלְאָה</b>`; go.setAttribute('aria-label', 'לעמוד הבא'); go.style.visibility = ''; return press() },
+    }
+  }
+  /** How much of the screen is free above the open card, 0 to 1. */
+  top(): number { return this.card.hidden ? 0.78 : this.card.getBoundingClientRect().top / innerHeight }
+  /** Which sentence belongs to what she sees? */
+  sentences(options: string[], target: string, signal: AbortSignal, cb: { right(): Promise<void>; wrong(x: string): void }): Promise<void> {
+    const card = this.open('read which')
+    return new Promise(done => {
+      signal.addEventListener('abort', () => done(), { once: true }); let over = false
+      for (const x of options) { const b = button('say', x, x, card); b.onclick = () => { if (over) return; if (x !== target) { b.classList.add('no'); b.disabled = true; cb.wrong(x); return } over = true; b.classList.add('yes'); void cb.right().then(() => setTimeout(done, 500)) } }
+    })
+  }
+  /** The journey of the day: three stops on a path. The bright one is next. */
+  trail(stops: { icon: string; label: string; tint: string }[], at: number, go: () => void) {
+    const c = this.page('trail'); el('h2', '', c).textContent = 'הַמַּסָּע שֶׁל הַיּוֹם'
+    const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', s.tint) })
+    const b = button('play go', 'לצאת לדרך', `${svg('next')}<b>בּוֹאִי!</b>`, c); b.onclick = go; b.focus({ preventScroll: true })
+  }
   light(i: number) { [...this.card.querySelectorAll('.slot')].forEach((s, n) => s.classList.toggle('lit', n === i || i < 0)) }
   word(text: string, script = false) { const c = this.open('word'); el('strong', '', c).textContent = text; if (script) el('strong', 'ktav', c).textContent = strip(text) }
 }

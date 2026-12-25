@@ -158,3 +158,6 @@ A second world, reached through a gate in the city wall or the chooser's numbers
 - **Direction:** exercises, answers and number lines run from left to right inside the Hebrew page.
 - **Games** (level taken from the numbers world): the path of a hundred (a wheel, then she walks and counts on from the stone she stands on), bingo of exercises, and two envelopes, "practice" and "mastered". Logic in `src/numbers/rounds.ts`, play in `src/numbers/games.ts`.
 - **Status:** all ten stalls and the three games can be played.
+
+## Story, books and the journey of the day
+Described in `2026-12-25-lanterns-upgrade.md`: light that changes through the day, a story in seven parts, ten little books she reads by herself, and a short daily journey of three stops.

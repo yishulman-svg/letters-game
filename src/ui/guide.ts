@@ -15,7 +15,7 @@ export const PAGES: Page[] = [
   { title: 'מָה אֶפְשָׁר לִבְחֹר?', grid: true, rows: [
     { icon: svg('map'), line: 'help_map' },
     { icon: mark('א'), line: 'tab_letters' }, { icon: mark('אָ'), line: 'tab_vowels' },
-    { icon: mark('א', 'ktav'), line: 'tab_script' }, { icon: svg('game'), line: 'tab_games' },
+    { icon: mark('א', 'ktav'), line: 'tab_script' }, { icon: svg('books'), line: 'tab_books' }, { icon: svg('game'), line: 'tab_games' },
   ] },
   { title: 'אֵיזוֹ רָמָה מַתְאִימָה לָךְ?', grid: true, rows: [
     { icon: mark('★', 'star'), line: 'help_level' },
@@ -25,6 +25,10 @@ export const PAGES: Page[] = [
     { icon: mark('123', 'sign small'), line: 'say_n_gate' },
     ...[1, 2, 3].map(n => ({ icon: mark('★'.repeat(n), 'star'), line: `nlvl_${n}` })),
     { icon: svg('do'), line: 'help_things' },
+  ] },
+  { title: 'מָה עוֹד יֵשׁ בַּכְּפָר?', rows: [
+    { icon: svg('flag'), line: 'help_trip' },
+    { icon: svg('moon'), line: 'help_day' },
   ] },
   { title: 'בְּתוֹךְ הַשִּׁעוּר', rows: [
     { icon: svg('ear'), line: 'help_ear' },

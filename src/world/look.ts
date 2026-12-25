@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
-import { FADED, herAt, pools, SEE_THROUGH } from './colour'
+import type { SkyParts } from './daylight'
+import { AIR, air, FADED, herAt, lamps, pools, SEE_THROUGH } from './colour'
 
 /** Painted surfaces, computed on the graphics card so they stay sharp at every resolution. */
 const KIND: Record<string, number> = {
   stone: 1, stone2: 1, stone3: 1, grass: 2, path: 3, wood: 4, red: 5, leaf: 6, cypress: 6, olive: 6,
-  hairbrown: 7, hairblack: 7, hairred: 7, hairblond: 7, skin: 8, skin2: 8,
+  hairbrown: 7, hairblack: 7, hairred: 7, hairblond: 7, skin: 8, skin2: 8, water: 11,
 }
 const CLOTH = 9, PLAIN = 0, BIG_STONE = 10
 
@@ -52,6 +53,10 @@ vec3 painted(vec3 col){
   vec2 k=cell(uv*6.5); col*=.68+.5*k.y*near+.25*(1.-near); col=mix(col,col*vec3(1.35,1.25,.7),smoothstep(-.2,1.,vN.y)*.55); gH=(1.-k.x)*.05*near;
 #elif KIND==7
   float st=n2(vec2(atan(vP.x,vP.z)*26.,vP.y*2.)); col*=.74+.5*st; gH=st*.008;
+#elif KIND==11
+  { vec2 q=uv*1.5; float T=uAir.x; vec2 w=vec2(n2(q+vec2(T*.35,T*.2)),n2(q*1.3-vec2(T*.25,T*.3)+7.)); float e=abs(n2(q*2.2+w*1.6+T*.3)-.5), line=1.-smoothstep(.02,.16,e), glint=smoothstep(.79,.86,n2(q*7.+w*5.+T*.9))*near;
+    if(A.y<.6){ float fall=fbm(vec2(uv.x*9.,uv.y*2.6+T*4.2)); line=smoothstep(.5,.8,fall); glint*=.4; }
+    col=mix(col*vec3(.52,.82,.95),col*vec3(1.12,1.14,1.1),.35+.5*wash); col=mix(col,vec3(.93,1.,1.),line*.5+glint*.75); gH=(w.x+line*.3)*.05*near; }
 #elif KIND==8
   col*=.97+.06*wash;
 #elif KIND==9
@@ -86,19 +91,22 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
     if (o.cloth && base.name === 'hairred') kind = KIND.hairred
     if (o.bigStone && kind === 1) kind = BIG_STONE
     const flowers = o.flowers === base.name
-    const m = new THREE.MeshStandardMaterial({ name: base.name, color: base.color, roughness: kind === 8 ? 0.6 : 0.88 })
+    const m = new THREE.MeshStandardMaterial({ name: base.name, color: base.color, roughness: kind === 8 ? 0.6 : kind === 11 ? 0.16 : 0.88 })
+    /** from which height it shines in the evening: windows and lamps */ const shines = o.animated ? undefined : ({ navy: 0, blue: 1.45, yellow: 2.1 } as Record<string, number>)[base.name]
     if (base.name === 'gold' || base.name === 'metal') { m.metalness = 0.35; m.roughness = 0.38 }
     const melts = !o.animated && !o.always && (!!o.roof || [PLAIN, 4, 6].includes(kind))
     const fades = !o.animated && !o.always
     m.userData.melts = melts
     m.onBeforeCompile = s => {
-      s.uniforms.uPools = pools; s.uniforms.uHer = herAt
+      s.uniforms.uPools = pools; s.uniforms.uHer = herAt; s.uniforms.uAir = air; s.uniforms.uLamps = lamps
       s.uniforms.uAxis = { value: new THREE.Vector3(...(o.axis ?? [0, 0]), o.axis ? 1 : 0) }
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.animated ? 'vP=position; vN=normal;' : 'vP=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(mat3(modelMatrix)*normal);'}`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\n${GLSL}\n${fades ? FADED : ''}\n${melts ? SEE_THROUGH : ''}`)
+        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\nvarying vec3 vW;\n${AIR}\n${GLSL}\n${fades ? FADED : ''}\n${melts ? SEE_THROUGH : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           ${melts ? 'seeThrough(vP);' : ''}
           diffuseColor.rgb = painted(diffuseColor.rgb);
@@ -108,30 +116,38 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
           { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1);
             vec3 g=sign(det)*(clamp(dFdx(gH),-.02,.02)*r1+clamp(dFdy(gH),-.02,.02)*r2); normal=normalize(abs(det)*normal-g*1.4); }`)
         .replace('#include <opaque_fragment>', `
-          { float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.); outgoingLight+=rim*diffuseColor.rgb*vec3(1.,.86,.7)*.38; }
+          { float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.); outgoingLight+=rim*diffuseColor.rgb*mix(vec3(1.,.86,.7),vec3(.6,.7,1.),uAir.y)*.38; }
+          outgoingLight=airy(outgoingLight,diffuseColor.rgb,vW);
+          ${shines === undefined ? '' : `{ float up=smoothstep(${shines.toFixed(2)},${(shines + 0.1).toFixed(2)},vW.y)*uAir.y*uAir.y; ${fades ? 'vec3 q=faded(vec3(1.,0.,0.),vP); up*=smoothstep(.2,.7,q.r-q.g);' : ''} outgoingLight=mix(outgoingLight,vec3(1.5,.98,.42),up); }`}
           #include <opaque_fragment>`)
     }
-    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}${fades}${melts}`
+    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}${fades}${melts}${shines}`
     return m
   }
 }
 
 /** Painted sky with slow clouds, and hazy Judean hills behind the city. */
-export function makeSky(): { object: THREE.Group; dome: THREE.Object3D; time: { value: number } } {
-  const time = { value: 0 }
+export function makeSky(): { object: THREE.Group; dome: THREE.Object3D; time: { value: number }; parts: SkyParts } {
+  const time = { value: 0 }, uniforms = { uT: time, uAt: { value: 0 }, uLow: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHigh: { value: new THREE.Color() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() } }, hills: SkyParts['hills'] = []
   const g = new THREE.Group()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(120, 48, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: time },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
     vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 vD; uniform float uT;
+    fragmentShader: `varying vec3 vD; uniform float uT, uAt; uniform vec3 uLow, uMid, uHigh, uLit, uShade;
       float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       float fb(vec2 p){ float a=0.,w=.5; for(int i=0;i<5;i++){ a+=w*n(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; w*=.5; } return a; }
       void main(){ vec3 d=normalize(vD); float y=max(d.y,0.);
-        vec3 c=mix(vec3(1.,.83,.66),vec3(.72,.87,.98),smoothstep(0.,.2,y)); c=mix(c,vec3(.3,.58,.92),smoothstep(.12,.85,y));
+        vec3 c=mix(uLow,uMid,smoothstep(0.,.2,y)); c=mix(c,uHigh,smoothstep(.12,.85,y));
+        float night=smoothstep(2.2,3.,uAt), dusk=smoothstep(.8,1.9,uAt)*(1.-smoothstep(2.3,2.9,uAt));
+        if(dusk>0.){ vec3 s=normalize(vec3(-.36,.088,-.93)); float a=max(dot(d,s),0.); c+=dusk*(vec3(1.,.5,.2)*pow(a,14.)*.4+vec3(1.,.72,.4)*pow(a,90.)*.5); c=mix(c,vec3(1.9,1.5,.9),dusk*smoothstep(.9978,.9984,a)); }
+        if(night>0.){ vec2 g=vec2(atan(d.z,d.x)*34.,asin(clamp(d.y,-1.,1.))*42.), i=floor(g), o=fract(g)-.5; float r=h(i+3.1); vec2 at=(vec2(h(i+9.),h(i+17.))-.5)*.6; float tw=.62+.38*sin(uT*(1.+r*2.)+r*40.);
+          c+=night*step(.72,r)*smoothstep(.13+.08*h(i+5.),.0,length(o-at))*tw*vec3(1.25,1.2,1.)*smoothstep(.02,.16,d.y);
+          vec3 m=normalize(vec3(.27,.112,-.95)); float a=dot(d,m); vec3 u=normalize(cross(m,vec3(0.,1.,0.))); float cut=dot(d,normalize(m+u*.022));
+          c+=night*vec3(.5,.55,.95)*pow(max(a,0.),60.)*.45; c=mix(c,vec3(1.5,1.42,1.15),night*smoothstep(.99915,.9994,a)*(1.-smoothstep(.99915,.9994,cut))); }
         vec2 q=d.xz/(d.y+.22)*1.5+vec2(uT*.006,0.); float f=fb(q+fb(q*1.7)*.55);
         float m=smoothstep(.5,.72,f)*smoothstep(.03,.2,d.y); float lit=smoothstep(.45,.85,fb(q+vec2(.12,-.1))+.18);
-        c=mix(c,mix(vec3(.86,.8,.92),vec3(1.,.97,.92),lit),m*.92); c*=.985+.03*n(d.xy*90.);
+        c=mix(c,mix(uShade,uLit,lit),m*(.92-.45*night)); c*=.985+.03*n(d.xy*90.);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -147,11 +163,11 @@ export function makeSky(): { object: THREE.Group; dome: THREE.Object3D; time: { 
       const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({ color: t, fog: false, toneMapped: false }))
       hill.position.set(Math.cos(a) * r, -3, Math.sin(a) * r + (Math.sin(a) > 0.1 ? 62 : Math.abs(Math.sin(a)) <= 0.1 ? 31 : 0))
       hill.scale.set(24 + 5 * Math.sin(i * 2.3), 6 + ring * 3.4 + 2 * Math.sin(i * 1.7 + ring), 12)
-      hill.lookAt(0, -3, Math.sin(a) > 0.1 ? 62 : Math.abs(Math.sin(a)) <= 0.1 ? 31 : 0)
+      hills.push(hill); hill.lookAt(0, -3, Math.sin(a) > 0.1 ? 62 : Math.abs(Math.sin(a)) <= 0.1 ? 31 : 0)
       g.add(hill)
     }
   })
-  return { object: g, dome, time }
+  return { object: g, dome, time, parts: { uniforms, hills } }
 }
 
 /** Real leaves over the simple foliage shapes of a finished model. */
@@ -166,17 +182,18 @@ export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { va
   for (const src of foliage) {
     const base = src.material as THREE.MeshStandardMaterial
     const geo = src.geometry.clone().applyMatrix4(src.matrixWorld)
-    const pos = geo.toNonIndexed().getAttribute('position'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+    const pos = (geo.index ? geo.toNonIndexed() : geo).getAttribute('position'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
     let area = 0
     for (let i = 0; i < pos.count; i += 3) area += b.fromBufferAttribute(pos, i + 1).sub(a.fromBufferAttribute(pos, i)).cross(c.fromBufferAttribute(pos, i + 2).sub(a)).length() / 2
     const count = Math.min(most, Math.round(area * perUnitArea))
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 })
     mat.onBeforeCompile = s => {
-      s.uniforms.uT = time; s.uniforms.uPools = pools; s.uniforms.uHer = herAt
+      s.uniforms.uT = time; s.uniforms.uPools = pools; s.uniforms.uHer = herAt; s.uniforms.uAir = air; s.uniforms.uLamps = lamps
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec3 aN; varying vec3 vLeafN; varying vec3 vAt;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vLeafN=normalize((viewMatrix*vec4(aN,0.)).xyz); vec3 at=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vAt=at; transformed.x+=position.y*.3*sin(uT*1.8+at.x*2.+at.y*3.);`)
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLeafN; varying vec3 vAt;\n${FADED}\n${SEE_THROUGH}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLeafN; varying vec3 vAt;\n${AIR}\n${FADED}\n${SEE_THROUGH}`)
+        .replace('#include <opaque_fragment>', 'outgoingLight=airy(outgoingLight,diffuseColor.rgb,vAt);\n#include <opaque_fragment>')
         .replace('#include <color_fragment>', '#include <color_fragment>\nseeThrough(vAt);diffuseColor.rgb=faded(diffuseColor.rgb,vAt);')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vLeafN);')
     }
@@ -209,11 +226,12 @@ export function makeGrass(count: number, free: (x: number, z: number) => boolean
   blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array(5).fill([0, 1, 0]).flat(), 3))
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 })
   mat.onBeforeCompile = s => {
-    s.uniforms.uT = time; s.uniforms.uPools = pools
+    s.uniforms.uT = time; s.uniforms.uPools = pools; s.uniforms.uAir = air; s.uniforms.uLamps = lamps
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTip; varying vec3 vAt;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vTip=position.y/.34; vec2 w=(instanceMatrix*vec4(0.,0.,0.,1.)).xz; vAt=vec3(w.x,0.,w.y); transformed.x+=vTip*vTip*.09*sin(uT*1.6+w.x*.7+w.y*.5);`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vTip; varying vec3 vAt;\n${FADED}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vTip; varying vec3 vAt;\n${AIR}\n${FADED}`)
+      .replace('#include <opaque_fragment>', 'outgoingLight=airy(outgoingLight,diffuseColor.rgb,vAt);\n#include <opaque_fragment>')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=faded(diffuseColor.rgb*mix(.62,1.22,vTip),vAt);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);')
   }

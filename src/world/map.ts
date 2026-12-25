@@ -9,8 +9,8 @@ export interface Land { boxes: Box[]; rounds: Round[]; inside(x: number, z: numb
 export const PLACES: Place[] = [
   { id: 'ב', node: 'bet', centre: [-9, 7], stand: [-9, 8.8], sign: [-9, 4.1, 5.6], tint: '#ff5fa2' },
   { id: 'א', node: 'alef', centre: [12, 6.5], stand: [12, 9.4], sign: [12, 6.7, 5.4], tint: '#7c4dff' },
-  { id: 'ל', node: 'lamed', centre: [3.5, -8], stand: [3.5, -5.8], sign: [3.5, 4.9, -9.4], tint: '#ff8a1f' },
-  { id: 'ח', node: 'chet', centre: [-8, -9.5], stand: [-8, -6.1], sign: [-8, 4.75, -10.9], tint: '#12a594' },
+  { id: 'ל', node: 'lamed', centre: [3.5, -8], stand: [3.5, -5.8], sign: [3.5, 3.95, -9.2], tint: '#ff8a1f' },
+  { id: 'ח', node: 'chet', centre: [-8, -9.5], stand: [-8, -6.1], sign: [-8, 3.85, -10.7], tint: '#12a594' },
   { id: 'ה', node: 'he', centre: [17, -1], stand: [15.4, -0.8], sign: [17.6, 5.6, -1], tint: '#3f7df5', aside: 1.1 },
   { id: 'נ', node: 'nun', centre: [20, 23], stand: [20, 26], sign: [20, 4.7, 22], tint: '#19a3dd' },
   { id: 'ק', node: 'kof', centre: [10, 23], stand: [10, 26], sign: [10, 3.9, 22], tint: '#ff5fa2' },
@@ -33,7 +33,7 @@ export const PLACES: Place[] = [
 ]
 export const KOTEL = { node: 'kotel', stand: [12, -16.6] as Point }
 /** In the city wall: the way to the world of numbers. */
-export const GATE: Place = { id: 'numbers', node: 'numbers_gate', centre: [-3, -10.4], stand: [-3, -9.3], sign: [-3, 4.6, -10.6], tint: '#7c4dff', face: '1 2 3' }
+export const GATE: Place = { id: 'numbers', node: 'numbers_gate', centre: [-3, -10.4], stand: [-3, -9.3], sign: [-3, 3.75, -10.2], tint: '#7c4dff', face: '1 2 3' }
 /** Everything south of here is loaded just after the game opens. */
 export const SOUTH = 15
 export const nextPlace = (done: string[]): Place | undefined => PLACES.find(p => !done.includes(p.id))
@@ -56,6 +56,7 @@ export const CORNER = { centre: [-15.5, 12.5] as Point, stand: [-15.5, 13.4] as 
 export const CORNER_STOOLS: Point[] = [3, 4, 2, 5, 1, 6, 0, 7].map(i => { const a = Math.PI * (1.04 + i * 0.92 / 7); return [CORNER.centre[0] + Math.cos(a) * 2.55, CORNER.centre[1] + Math.sin(a) * 2.2] })
 /** Round obstacles [x, z, radius, height]. */
 export const ROUNDS: Round[] = [
+  [-6.3, -2.3, 0.12, 0], [0.6, -6.1, 0.12, 0], [6.5, -2.3, 0.12, 0], // the poles of the lanterns
   ...CORNER_STOOLS.map(([x, z]) => [x, z, 0.42, 0] as [number, number, number, number]), [10, 22.1, 2.5, 2.2], ...([22, 38, 54].flatMap(z => [-15, 15].map(x => [x, z, 0.3, 0])) as [number, number, number, number][]), ...([28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, z, 0.1, 0])) as [number, number, number, number][]),
   [3.5, -9.2, 2.5, 3], [-17, -1, 1.8, 6.5], [15.4, -3.9, 0.7, 0.9], [8.1, 6.9, 0.15, 0],
   ...([[-4.6, 4.2], [4.4, 4.6], [-12, -4.6], [9.4, -4.2], [-14, 5], [-4.1, 9.2], [15.2, 2.7]] as Point[]).map(([x, z]) => [x, z, 0.3, 0] as [number, number, number, number]),

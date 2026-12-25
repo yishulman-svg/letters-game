@@ -37,7 +37,7 @@ export interface Settings { volume: number; /** let the device read lines that h
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
 /** Something she may want to hear again: a story, a question or an explanation. Praise and single sounds are not. */
-const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track)_/
+const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track|wind|trip|book)_/
 /** Shown while a question is only heard. */
 const LISTEN = 'הַקְשִׁיבִי טוֹב…'.normalize('NFC')
 /** What is written under each line. A sentence that leads into a sound stays on the screen together with it, and a number said in two parts is written as a whole.
@@ -161,6 +161,24 @@ export class Voice {
     })
   }
 
+  private tune = 0
+  /** A quiet music box under a scene. The melody is made up here from five notes, a little different every time. */
+  music(on: boolean) {
+    clearInterval(this.tune); this.tune = 0; if (!on || !this.set.volume) return
+    try {
+      const c = this.ctx ??= new AudioContext(), notes = [0, 2, 4, 7, 9, 12, 14], bass = [0, -3, -7, -5]; void c.resume(); let beat = 0, at = 3, next = c.currentTime + 0.1
+      const pling = (half: number, t: number, loud: number, long: number) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = 523.25 * 2 ** (half / 12); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * this.set.volume, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + long); o.connect(g).connect(c.destination); o.start(t); o.stop(t + long + 0.05) }
+      this.tune = window.setInterval(() => {
+        if (document.hidden) { next = c.currentTime + 0.1; return }
+        while (next < c.currentTime + 0.5) {
+          const bar = Math.floor(beat / 6), n = beat % 6
+          if (!n) pling(bass[bar % 4] - 12, next, 0.022, 1.9)
+          if (n % 2 === 0 || Math.random() < 0.35) { at = Math.max(0, Math.min(notes.length - 1, at + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)])); pling(notes[at], next, 0.016, 1.1) }
+          beat++; next += 0.27
+        }
+      }, 120)
+    } catch { /* a scene without music is fine */ }
+  }
   /** Small soft bell; higher steps for progress. There is no "wrong" sound. */
   chime(step = 0) {
     if (!this.set.volume) return

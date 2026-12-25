@@ -1,5 +1,5 @@
 /** How finely the world is drawn. `shadowEvery`: frames between shadow updates, while something moves and while all is calm. */
-export interface Look { ratio(w: number, h: number, screen: number): number; shadow: number; shadowEvery: [number, number]; plants: number }
+export interface Look { ratio(w: number, h: number, screen: number): number; shadow: number; shadowEvery: [number, number]; plants: number; /** the soft glow over the whole picture */ glow: boolean; /** butterflies, petals, people who stand around: 0 to 1 */ life: number }
 
 const WINDOW = 45, SLOW = 28, PAUSE = 1000, LOWEST = 5, STEADY = 40
 /** Chooses the quality: full, light (a parent asked for it), and lower step by step on a device that cannot keep up. */
@@ -28,6 +28,8 @@ export class Quality {
       shadow: light ? 1024 : 2048,
       shadowEvery: light || level > 2 ? [3, 8] : [2, 3],
       plants: (light ? 0.35 : 1) * (level > 3 ? 0.5 : 1),
+      // What is only beautiful goes before anything else.
+      glow: !light && !level, life: light ? 0.3 : [1, 1, 0.7, 0.5, 0.3, 0.1][level],
     }
   }
   /** In light mode a fast screen (120 pictures a second and more) shows every second one. */

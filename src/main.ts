@@ -10,6 +10,13 @@ import type { Actor, World } from './activities/craft'
 import { markOf, playScript, playVowel } from './activities/extra'
 import { playPlace } from './activities/flow'
 import { playGame, type Game } from './activities/games'
+import { readBook } from './activities/books'
+import { playWarmUp } from './activities/warmup'
+import { BOOKS, bookKey, titleOf } from './content/books'
+import { journeyKey, journeyOf, journeys, type Stop as Halt } from './learning/journey'
+import { dayKey } from './learning/mastery'
+import { portraits } from './world/popup'
+import { makeThing } from './world/things'
 import { Voice, type Settings } from './audio/voice'
 import { CAST } from './world/cast'
 import { giftsFor, LEVELS, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
@@ -18,13 +25,21 @@ import { ALEFBET } from './content/order'
 import { MARKS, wear } from './content/vowels'
 import { guide } from './ui/guide'
 import { parentPage } from './ui/parents'
-import { Screen, type Stop, type Tab } from './ui/screen'
+import { Screen, svg, type Stop, type Tab } from './ui/screen'
 import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
-import { colourLand, growColour, herAt, returnColour } from './world/colour'
+import { air, colourLand, growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { again, Later, within } from './world/fetching'
 import { Quality } from './world/quality'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
+import { makeBreeze } from './world/breeze'
+import { Residents } from './world/residents'
+import { CHAPTERS, seen as told, waiting, type Chapter } from './story/chapters'
+import { playChapter, playColour, type Stage as Set3D } from './story/film'
+import { Daylight } from './world/daylight'
+import { lampsNear, makeLanterns } from './world/lanterns'
+import { makeFlowers, makeLife } from './world/life'
+import { Post } from './world/post'
 import { CORNER, GATE, isMeadow, KOTEL, leadTo, PLACES, SOUTH, type Place, type Point } from './world/map'
 import { makePin, makeSign } from './world/signs'
 import { makeGate } from './world/gate'
@@ -40,6 +55,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const note = document.querySelector<HTMLElement>('#note')!
 const title = document.querySelector<HTMLElement>('h1')!
 const storage = (() => { try { return localStorage } catch { return null } })() // some browsers refuse storage: she can still play
+const COVER: Record<string, string> = { arnav: 'arnav', marak: 'sir', dubi: 'dov' }
 const turn = (from: number, to: number, k: number) => from + shortest(from, to) * k
 
 /** One of the two worlds. Only the one she is in is drawn, walked in and coloured. */
@@ -58,7 +74,7 @@ async function start() {
   renderer.toneMappingExposure = 0.92
   const scene = new THREE.Scene()
   scene.fog = new THREE.Fog('#ecdcc9', 38, 130)
-  scene.add(new THREE.HemisphereLight('#d6e6ff', '#e6d0ac', 1.8))
+  const fill = new THREE.HemisphereLight('#d6e6ff', '#e6d0ac', 1.8); scene.add(fill)
   const sun = new THREE.DirectionalLight('#ffecd0', 3.7)
   sun.position.set(-19, 21, 17); sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.05; sun.shadow.radius = 5
@@ -66,6 +82,7 @@ async function start() {
   scene.add(sun, sun.target)
   const sky = makeSky()
   scene.add(sky.object)
+  const daylight = new Daylight(sun, fill, scene.fog as THREE.Fog, sky.parts, renderer), post = new Post(renderer); daylight.move(0, true)
 
   const loader = new GLTFLoader()
   const load = async (name: string, signal: AbortSignal) => { const r = await fetch(`${import.meta.env.BASE_URL}models/${name}.glb`, { signal }); if (!r.ok) throw new Error(`${name}: ${r.status}`); return loader.parseAsync(await r.arrayBuffer(), '') }
@@ -88,10 +105,13 @@ async function start() {
     signs.push(...more); village.add(...more)
     for (const part of south.scene.children) paint(part, { roof: ['tet', 'tav'].includes(part.name) })
     parts.push(...south.scene.children); village.add(south.scene)
-    for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); lawns.push({ to, mesh }); village.add(mesh); await new Promise(r => setTimeout(r)) }
+    for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); mesh.add(makeFlowers(900, isMeadow, sky.time, [-23.5, 23.5, from, Math.min(to, 78)])); lawns.push({ to, mesh }); village.add(mesh); await new Promise(r => setTimeout(r)) }
     const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); village.add(...green); settle()
   }), gardens = south.get()
   const corner = makeCorner(); parts.push(corner.object); village.add(corner.object)
+  const lanterns = makeLanterns(PLACES), breeze = makeBreeze(), life = makeLife(sky.time, () => renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360))
+  village.add(lanterns.object); scene.add(breeze.object, life.object)
+  lawns[0].mesh.add(makeFlowers(1500, isMeadow, sky.time, [-25, 25, -12, 6]))
   const lights = chanukahLights(new Date()), chanukiah = lights ? makeChanukiah(lights) : null
   if (chanukiah) { chanukiah.object.position.set(0.5, 3.9, -12); chanukiah.object.scale.setScalar(1.15); village.add(chanukiah.object) }
   const sails = world.scene.getObjectByName('sails')
@@ -103,10 +123,13 @@ async function start() {
   // ---- movements
   const mixer = new THREE.AnimationMixer(her)
   const actions = Object.fromEntries(girl.animations.map(a => [a.name, mixer.clipAction(a)]))
-  actions.cheer.setLoop(THREE.LoopRepeat, 2)
-  let current = ''
+  actions.cheer.setLoop(THREE.LoopRepeat, 2); actions.cheer.clampWhenFinished = true
+  let current = '', rested = false
+  // After two cheers she stands easy, also when nobody has told her to.
+  mixer.addEventListener('finished', () => { if (current === 'cheer') { actions.cheer.fadeOut(0.3); actions.idle.reset().fadeIn(0.3).play(); rested = true } })
   const act = (name: string) => {
     if (name === current) return
+    if (rested) { rested = false; current = 'idle'; if (name === 'idle') return }
     actions[current]?.fadeOut(0.2); actions[name].reset().fadeIn(current ? 0.2 : 0).play(); current = name
   }
   act('idle')
@@ -138,7 +161,7 @@ async function start() {
   /** the next place to visit: grey ones first, then those she has not played in this level */
   let goal: Place | undefined, goalKey = ''
   const ahead = () => { const k = `${town.id} ${done.length} ${progress.more.length} ${progress.level} ${progress.numbers}`; if (k !== goalKey) { goalKey = k; goal = town.next() } return goal }
-  returnColour(done, true); corner.show(done.length, true)
+  returnColour(done, true); corner.show(done.length, true); corner.garden(journeys(progress), true); lanterns.show(done, true); lanterns.object.visible = told(progress, 's_lanterns')
   const screen = new Screen(), voice = new Voice(t => screen.say(t)), SOUND = 'letters-game-sound'
   let sound: Settings = { volume: 1, spare: true }
   try { const s = JSON.parse(storage?.getItem(SOUND) ?? 'null'); if (typeof s?.volume === 'number' && s.volume >= 0 && s.volume <= 1) sound = { volume: s.volume, spare: s.spare !== false } } catch { /* a damaged setting is ignored */ }
@@ -213,15 +236,18 @@ async function start() {
   const people = new Map<string, Promise<Actor>>(), bodies = new Map<string, Promise<GLTF>>()
   /** Fifteen people share five bodies. Each has a skeleton, colours and movements of their own; the shape is in memory once. */
   const body = (from: string) => bodies.get(from) ?? bodies.set(from, within(30000, s => load(from, s)).catch(e => { bodies.delete(from); throw e })).get(from)!
-  const person = (name: string) => people.get(name) ?? people.set(name, body(CAST[name]?.from ?? name).then(g => {
+  /** `who` tells apart someone who plays in a lesson and the same person living in the village. */
+  const person = (name: string, who = name): Promise<Actor> => people.get(who) ?? people.set(who, body(CAST[name]?.from ?? name).then(g => {
     const dress = CAST[name]?.wear ?? {}, figure = cloneBody(g.scene)
     paint(figure, { cloth: true, animated: true })
     figure.traverse(o => { o.frustumCulled = false; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && dress[m.name]) m.color.set(dress[m.name]) })
+    const hair = CAST[name]?.beard, head = hair && figure.getObjectByName('head')
+    if (head) { const fur = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95 }); for (const [x, y, z, r] of [[0, 0.02, 0.33, 0.17], [-0.15, 0.08, 0.28, 0.14], [0.15, 0.08, 0.28, 0.14], [-0.27, 0.17, 0.19, 0.11], [0.27, 0.17, 0.19, 0.11], [0, -0.1, 0.3, 0.12]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), fur); b.position.set(x, y, z); b.castShadow = true; head.add(b) } }
     const m = new THREE.AnimationMixer(figure), clips = Object.fromEntries(g.animations.map(a => [a.name, m.clipAction(a)])); let now = ''
     return { object: figure, act(n: string) { if (n === now) return; clips[now]?.fadeOut(0.2); clips[n].reset().fadeIn(now ? 0.2 : 0).play(); now = n }, update: (dt: number) => { m.update(dt) } }
-  }).catch(e => { people.delete(name); throw e })).get(name)!
+  }).catch(e => { people.delete(who); throw e })).get(who)!
   const stage: World = {
-    scene, camera, ticks: new Set(), load: person,
+    scene, camera, ticks: new Set(), load: name => person(name),
     pose: (name, face) => { pose = { name, face } }, gabiAt: p => { gabiSpot = p; think = 0 },
     walk: (p, signal) => new Promise(done => { if (signal.aborted) return done(); strolled = done; path = [p]; signal.addEventListener('abort', () => { path = []; strolled = null; done() }, { once: true }) }),
   }
@@ -230,7 +256,7 @@ async function start() {
   // During a lesson or a journey it waits; the next step afterwards takes it in.
   let news = false, /** draws the open list or page again */ reopen: (() => void) | null = null
   addEventListener('storage', e => { if (e.key !== null && e.newValue !== null && isProgressKey(e.key)) news = true })
-  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(town.done()); corner.show(done.length); reopen?.(); wake() } }
+  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(town.done()); corner.show(done.length); corner.garden(journeys(progress)); lanterns.show(done); lanterns.object.visible = told(progress, 's_lanterns'); reopen?.(); wake() } }
   /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
     const mine = lesson = new AbortController()
@@ -257,12 +283,35 @@ async function start() {
     })
     if (how === 'failed') return
     if (how === 'left') return void voice.say([town.ask])
+    if (how === 'new') await celebrate(place)
+    await after(); const onward = arrived('place')
     const lines = how === 'new' ? ['say_colour'] : ['yes_1'], idea = suggested(progress, LETTER_IDS)
     corner.show(done.length); if (giftsFor(done.length) > gifts) lines.push('say_gift')
     if (idea && idea !== was) lines.push('say_level_up')
+    if (onward) return void voice.say(lines).then(onward)
     if (!ahead()) lines.push('say_share')
     else { if (!shared) { lines.push('say_share'); shared = true } lines.push('say_next') }
     void voice.say(lines)
+  }
+  // ---- the story
+  const set = (): Set3D => ({ view, breeze, lanterns, life, daylight, calm, done, put(x, z) { path = []; her.position.set(x, 0, z); her.rotation.y = 0; gabi.object.position.set(x + 1.5, 0, z + 0.2); gabiPath = []; think = 0; gabiSpot = [x + 1.5, z + 0.2]; snap = true } })
+  const settings = (signal: AbortSignal) => ({ world: stage, voice, screen, progress, save, signal, at: [her.position.x, her.position.z] as Point })
+  /** The colour has just come back: a short flight around the place, and its lantern lights up. */
+  const celebrate = (place: Place) => teach(async signal => { await playColour(settings(signal), set(), place, town === letters && lanterns.object.visible); return false })
+  /** One part of the story, behind a curtain so that nobody jumps. Once it was shown it is not shown by itself again. */
+  const tell = async (id: Chapter) => {
+    let play: Promise<unknown> = Promise.resolve()
+    travelling = true; await screen.curtain(() => { travelling = false; if (id === 's_lanterns') lanterns.object.visible = false; play = teach(signal => playChapter(settings(signal), set(), id).then(() => false)) }); await play
+    if (!told(progress, id)) { progress.more.push(id); save() }
+    lanterns.object.visible = told(progress, 's_lanterns'); lanterns.show(done)
+  }
+  /** After every finished lesson or game it is a little later in the village, and sometimes the story goes on. */
+  const after = async () => { daylight.later(); const id = waiting(progress, town.id, town.done().length); if (id && !lesson && !choosing && !travelling) await tell(id) }
+  /** A part of the story she has already seen, once more. */
+  const watch = async (id: Chapter) => {
+    const market = id === 's_market', back = daylight.goal
+    if (market !== (town !== letters) && !(await cross())) return
+    await tell(id); daylight.goal = back; if (free()) openMap('books', false)
   }
   /** One stall in the street of numbers. */
   const count = async (place: Place) => {
@@ -271,12 +320,14 @@ async function start() {
     if (how === 'failed') return
     if (how === 'left') return void voice.say([town.ask])
     const all = OPEN.every(id => starsAt(progress, id).includes(level))
+    if (how === 'new') await celebrate(place)
+    await after(); const onward = arrived('stall'); if (onward) return void voice.say([how === 'new' ? 'say_colour' : 'yes_1']).then(onward)
     void voice.say([how === 'new' ? 'say_colour' : 'yes_1', ...(all && level < 3 ? ['say_level_up'] : []), ...(shared ? [] : ['say_n_share']), ...(ahead() ? [town.ask] : [])]); shared = true
   }
   /** Through the gate into the other world, or straight to one of its places. Behind the curtain the worlds change over. */
   const cross = async (to?: Place): Promise<boolean> => {
     if (travelling) return false
-    if (town === letters && far100.state !== 'ready' && !(await waitFor(far100))) return false
+    if (town === letters && far100.state !== 'ready') { if (!(await waitFor(far100))) return false; await Promise.race([post.prepare(scene, camera), new Promise(r => setTimeout(r, 1500))]); if (travelling) return false }
     const next = town === letters ? numbers! : letters, door = next.gate.stand, at: Point = to ? [to.stand[0] - 2.5, to.stand[1] + 1] : [door[0] + (next === letters ? 0.6 : 1.8), door[1] + 1.6], first = next !== letters && !coloured(progress).length
     travelling = true; ++trip; path = []; keys.clear(); wanted = null; marker.visible = false; screen.offer(null); voice.hush(); lookDown(false)
     await screen.curtain(() => {
@@ -297,7 +348,7 @@ async function start() {
     const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
     if (how === 'failed') return
     if (how === 'left') return void voice.say([town.ask])
-    await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap(tab, false)
+    await after(); await voice.say(['yes_1']); if (free() && !path.length) openMap(tab, false)
   }
   const LETTER_IDS = PLACES.map(p => p.id)
   /** The Kotel stays a quiet place: lessons and games chosen there open back in the middle of the village. */
@@ -306,11 +357,49 @@ async function start() {
     // The path of a hundred is played on the street itself.
     if (game === 'track') { const stand = stoneAt(1); if (town === letters ? !(await cross({ ...HOME_GATE, stand })) : !(await travel({ stand }))) return }
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
-    const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; return ['track', 'nbingo', 'nenvelopes'].includes(game) ? within(30000, numberGames).then(m => m.playNumberGame(setting, game as NumberGame)) : playGame(setting, game as Game) })
+    const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; return game === 'warm' ? playWarmUp(setting) : ['track', 'nbingo', 'nenvelopes'].includes(game) ? within(30000, numberGames).then(m => m.playNumberGame(setting, game as NumberGame)) : playGame(setting, game as Game) })
     if (how === 'failed') return
     if (how === 'left') return void voice.say([town.ask])
-    await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
+    await after(); const onward = arrived(game === 'warm' ? 'warm' : 'game'); if (onward) return onward()
+    await voice.say(['yes_1']); if (free() && !path.length) openMap('games', false)
   }
+  /** A little book is read in the square at home, where there is room for it. */
+  const read = async (id: string) => {
+    if (town !== letters && !(await cross({ ...GATE, stand: [2.5, -0.5] }))) return
+    await travel({ stand: [0, 0.5] }); voice.hush(); path = []; marker.visible = false; const book = BOOKS.find(b => b.id === id)!; her.position.set(0, 0, 0.5)
+    const how = await teach(signal => readBook(settings(signal), book, { view, life, daylight, calm }))
+    if (how === 'failed') return
+    if (how === 'left') return void voice.say([town.ask])
+    await after(); const onward = arrived('book'); if (onward) return onward()
+    await voice.say(['yes_1']); if (free() && !path.length) openMap('books', false)
+  }
+  // ---- the journey of the day
+  let halts: Halt[] = [], halt = 0
+  /** What follows when this was the kind of stop she was sent to; otherwise nothing. Another letter or another book is just as good. */
+  const arrived = (kind: Halt['kind']) => { if (halts[halt]?.kind !== kind) return null; halt++; return () => { if (free()) void showTrip() } }
+  const showTrip = async () => {
+    if (halts.length && halt >= halts.length) { // the end: a flower grows in her corner, and the day may end here
+      halts = []; halt = 0; progress.more.push(journeyKey(progress, dayKey(new Date()))); save(); daylight.goal = 3
+      if ((town === letters || await cross()) && await travel(CORNER)) { const pause = (ms: number) => new Promise(r => setTimeout(r, ms)); for (let i = 0; path.length && i < 80; i++) await pause(100); if (!free()) return; pose = { name: 'idle' }; await pause(700); const at = corner.garden(journeys(progress)); if (at) life.burst(at[0], 0.6, at[1], '#ff7fb0', 0.8); pose = { name: 'cheer' }; voice.chime(5); void voice.say(['trip_done']); setTimeout(() => { if (pose?.name === 'cheer') pose = null }, 3000) }
+      return
+    }
+    const fresh = !halts.length; if (fresh) { halts = journeyOf(progress, dayKey(new Date()), letters.next()?.id, LETTER_IDS); halt = 0; daylight.goal = 0 }
+    choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false); reopen = null; voice.hush()
+    const face = (h: Halt) => h.kind === 'warm' ? { icon: svg('envelopes'), label: 'נִזְכָּרוֹת', tint: '#ff8a1f' } : h.kind === 'place' ? { icon: h.id, label: 'אוֹת', tint: tintOf(h.id) } : h.kind === 'stall' ? { icon: svg('nbingo'), label: 'מִסְפָּרִים', tint: '#19b5a5' } : h.kind === 'book' ? { icon: covers().get(h.id) ? `<img src="${covers().get(h.id)}" alt="">` : svg('books'), label: 'סֵפֶר', tint: BOOKS.find(b => b.id === h.id)!.tint } : { icon: svg(h.id), label: 'מִשְׂחָק', tint: '#e8407f' }
+    const now = halts[halt]; screen.trail(halts.map(face), halt, () => { closeMap(); void go(now) })
+    void voice.say([halt ? now.kind === 'book' ? 'trip_book' : now.kind === 'place' || now.kind === 'stall' ? 'trip_new' : 'yes_1' : 'trip_hello'])
+  }
+  const go = async (h: Halt) => {
+    if (h.kind === 'warm') return play('warm')
+    if (h.kind === 'game') return play(h.id)
+    if (h.kind === 'book') return read(h.id)
+    const to = (h.kind === 'place' ? PLACES : STALL_PLACES).find(p => p.id === h.id)!, home = h.kind === 'place'
+    if ((home ? town === letters || await cross(to) : town !== letters || await cross(to)) && (!home || isHere(to) || await waitFor(south)) && await travel(to)) wanted = to
+  }
+  screen.onTrip = () => { if (free()) void showTrip() }
+  let drawn: Map<string, string> | null = null
+  /** Covers of the books, drawn the first time they are needed. */
+  const covers = () => drawn ??= portraits(renderer, BOOKS.map(b => [b.id, makeThing(COVER[b.cover] ?? b.cover)]))
   const openParents = () => {
     voice.hush(); reopen = openParents; parentPage(screen.page('grown'), progress, sound, light, kept, {
       change: s => { sound = s; voice.settings(s); try { storage?.setItem(SOUND, JSON.stringify(s)) } catch { /* not kept */ } },
@@ -333,6 +422,7 @@ async function start() {
     const stop = guide(screen.page('guide'), voice, closeMap, hello)
     endGuide = () => { stop(); try { storage?.setItem(HELPED, '1') } catch { /* it opens again next time */ } done() }
   })
+  screen.onDay = () => { daylight.goal = daylight.goal < 3 ? 3 : 0 }
   screen.onHelp = () => { if (free()) void openGuide().then(() => { if (free()) void voice.say([town.ask]) }) }
   /** The southern places are still on their way, or did not arrive: she sees that, can wait or try again, and can always leave. True when they are here. */
   const isHere = (p: { stand: Point }) => town !== letters || p.stand[1] < SOUTH || south.state === 'ready'
@@ -348,6 +438,7 @@ async function start() {
     const next = tab === 'letters' ? letters.next() : undefined, stall = tab === 'numbers' ? nextStall(progress) : undefined, abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
     const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const, stars: starsOf(progress, p.id) }))
       : tab === 'games' ? GAMES
+      : tab === 'books' ? [...BOOKS.map(b => ({ id: b.id, face: 'books', label: titleOf(b), tint: b.tint, state: more(bookKey(b.id)), picture: covers().get(b.id) })), ...CHAPTERS.filter(c => told(progress, c.id)).map(c => ({ id: c.id, face: 'film', label: c.title, tint: '#4a55a8', state: 'open' as const }))]
       : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, state: stars.length ? 'done' as const : s.id === stall ? 'next' as const : 'open' as const, stars } })
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
@@ -355,6 +446,7 @@ async function start() {
       closeMap()
       if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((town === letters || await cross(p)) && (isHere(p) || await waitFor(south)) && await travel(p)) wanted = p })() }
       else if (tab === 'numbers') void (async () => { const there = STALL_PLACES.find(p => p.id === id)!; if ((town !== letters || await cross(there)) && await travel(there)) wanted = there })().catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
+      else if (tab === 'books') void (id.startsWith('s_') ? watch(id as Chapter) : read(id)).catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
       else if (id === 'corner') void (async () => (town === letters || await cross()) && travel(CORNER))().then(there => { if (there) void voice.say(['say_corner']) })
       else if (tab === 'games') void play(id).catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') }); else void study(tab, id)
     }, t => openMap(t), {
@@ -391,7 +483,12 @@ async function start() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const SPEED = 3.3
   let shown = 0, gabiSpeed = 0
-  let growing = false, moving = false
+  let growing = false, moving = false, lampAge = 0, /** the voices and the people of the lessons have arrived */ gentle = false
+  const residents = new Residents(name => person(name, `${name} at home`), o => { scene.add(o) })
+  const at = new THREE.Vector3(), POSTS = [28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, 2.3, z, 1.5] as [number, number, number, number]))
+  /** What gives light in the evening: the lamp posts, the lanterns, and every place that has its colour back. */
+  const homeLamps = () => [...POSTS, [8.1, 2.4, 6.9, 1.4], ...(lanterns.object.visible ? [[-3, 3.6, -3.6, 0.12 * lanterns.lit], [3.6, 3.6, -3.6, 0.12 * lanterns.lit]] : []), ...PLACES.filter(p => done.includes(p.id)).map(p => [p.stand[0], 2.2, p.stand[1] - 1.4, 1])] as [number, number, number, number][]
+  const streetLamps = STALL_PLACES.map(p => [p.centre[0], 2.3, p.centre[1] + 0.9, 1.5] as [number, number, number, number])
   function step(dt: number, t: number) {
     // her
     let vx = 0, vz = 0
@@ -457,6 +554,10 @@ async function start() {
 
     // colour, signs, marker
     growing = growColour(dt); moving = walking || gabiSpeed > 0.1 || travelling
+    // סוּפוֹנִית flies along once they are friends, and stays away from the lessons
+    if (!view.film) { breeze.here = told(progress, 's_sorry') && !lesson && ready ? 0.82 : 0; breeze.goal.set(g.x + 0.45, 1.75, g.z - 0.5); life.kites(town === letters && told(progress, 's_kites')); life.rise.value += ((told(progress, 's_party') && air.value.y > 0.7 ? 0.3 : 0) - life.rise.value) * Math.min(1, dt) }
+    const share = quality.now.life
+    if (residents.step(dt, [p.x, p.z], town.places, town.done(), town.walk, ready && gentle ? (share >= 1 ? 3 : share > 0.6 ? 2 : share > 0.4 ? 1 : 0) : 0, !!lesson || !!view.film || view.high > 0.6, calm)) moving = true
     herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
     for (const f of [...stage.ticks]) f(dt, t)
@@ -480,12 +581,15 @@ async function start() {
     const fog = scene.fog as THREE.Fog; fog.near = 38 + view.high * 60; fog.far = 130 + view.high * 60
     pointer.visible = view.high > 0.3 && ready
     if (pointer.visible) { const k = (1.6 + 1.8 * view.topZoom) * (1 + (calm ? 0 : 0.06 * Math.sin(t * 4))); pointer.position.set(p.x, 1.7, p.z); pointer.scale.set(k * 0.76, k, 1); pointer.material.opacity = Math.min(1, view.high * 1.4 - 0.4) }
-    screen.looking(ready && !lesson && !choosing && !travelling, view.top, view.changed, view.shownYaw)
+    screen.looking(ready && !lesson && !choosing && !travelling, view.top, view.changed, view.shownYaw, daylight.goal === 3, !!done.length)
 
     // the sky, the sun's shadows and the small leaves and grass follow her
     sky.dome.position.set(camera.position.x, 0, camera.position.z)
     const [ax, az] = view.top ? view.focus : [p.x, p.z], cx = Math.round(ax / 4) * 4, cz = Math.round(Math.max(0, az) / 4) * 4
-    if (sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx - 19, 21, cz + 17); renderer.shadowMap.needsUpdate = true }
+    const turned = daylight.move(dt)
+    if (turned || sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx, 0, cz).add(daylight.from); renderer.shadowMap.needsUpdate = true }
+    life.step(at.set(ax, 0, az), view.high > 0.6 ? 0.3 : share, calm); lanterns.step(dt, t, calm); breeze.step(dt, t, calm, camera.position)
+    if ((lampAge -= dt) < 0) { lampAge = 0.25; lampsNear(town === letters ? homeLamps() : streetLamps, ax, az, lesson ? 1.1 : 0.55) }
     // Grass blades are too small to see from above; what is behind her is skipped by the camera itself.
     const southward = Math.cos(view.shownYaw) < 0.75, reach = southward ? 22 : 8
     if (town !== letters) { for (const m of [...town.lawns.map(l => l.mesh), ...town.leaves]) m.visible = view.high < 0.6 } else lawns.forEach((l, i) => { l.mesh.visible = view.high < 0.6 && l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + reach })
@@ -505,14 +609,17 @@ async function start() {
   settle = () => {
     const q = quality.now, ratio = q.ratio(innerWidth, innerHeight, devicePixelRatio)
     if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
-    for (const m of [letters, ...(numbers ? [numbers] : [])].flatMap(t => [...t.lawns.map(l => l.mesh), ...t.leaves])) { if (!dense.has(m)) dense.set(m, m.count); m.count = Math.ceil(dense.get(m)! * q.plants) }
+    for (const m of [letters, ...(numbers ? [numbers] : [])].flatMap(t => [...t.lawns.flatMap(l => [l.mesh, ...l.mesh.children as THREE.InstancedMesh[]]), ...t.leaves])) { if (!dense.has(m)) dense.set(m, m.count); m.count = Math.ceil(dense.get(m)! * q.plants) }
     if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null }
-    renderer.shadowMap.needsUpdate = true; wake()
+    post.on = q.glow; renderer.shadowMap.needsUpdate = true; wake()
   }
   let area = innerWidth * innerHeight
   settle(); addEventListener('resize', () => { const now = innerWidth * innerHeight; if (Math.abs(now / area - 1) > 0.25) { area = now; quality.again() } settle() })
   setLight = on => { quality.light = on; settle() }
   let shadowAge = 0, last = 0, clock = 0
+  const draw = () => { post.glow = daylight.glow; post.render(scene, camera) }
+  // The device prepares its materials side by side before the first picture, instead of one after another during it.
+  await Promise.race([post.prepare(scene, camera), new Promise(r => setTimeout(r, 6000))])
   renderer.setAnimationLoop(now => {
     if (news && !lesson && !travelling) catchUp()
     if (quality.skip(now - last)) return
@@ -522,27 +629,30 @@ async function start() {
     last = now
     // A clock of its own: after a rest the clouds and the grass go on from where they stopped.
     const dt = Math.min(timer.getDelta(), 0.1), t = clock += dt
-    sky.time.value = calm ? 0 : t
+    sky.time.value = calm ? 0 : t; air.value.x = sky.time.value
     if (sails && !calm) sails.rotation.z = t * 0.35
     step(dt, t); mixer.update(dt)
     // Shadows are a large part of the work. They follow closely while something walks or plays, and a little more slowly while she stands.
     if (++shadowAge >= quality.now.shadowEvery[lesson || moving ? 0 : 1]) { renderer.shadowMap.needsUpdate = true; shadowAge = 0 }
-    renderer.render(scene, camera)
+    draw()
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
     camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, far100, cross, openMap, play: (id: string) => { const p = town.places.find(p => p.id === id); if (p) { her.position.set(p.stand[0], 0, p.stand[1]); return arrive(p) } }, get town() { return town }, get lesson() { return !!lesson }, gardens, south, people, travel, renderInfo: renderer.info, screen, progress,
     /** run the game forward without waiting for the screen */
-    skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
+    skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; draw() }, daylight, post, quality, tell, celebrate, finish: () => { halts = journeyOf(progress, dayKey(new Date()), letters.next()?.id, LETTER_IDS); halt = halts.length; return showTrip() }, residents, breeze, lanterns, life,
   } })
   note.textContent = 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
+  setTimeout(() => void post.prepare(scene, camera), 300); void gardens.then(() => post.prepare(scene, camera)).catch(() => {})
   const first = (() => { try { return !storage?.getItem(HELPED) } catch { return true } })(), how = await screen.start()
   voice.unlock(); title.classList.add('gone'); ready = true
   // Everything for later is fetched now, quietly.
-  void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}) })
+  void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}); gentle = true })
+  if (how !== 'help' && !told(progress, 's_start')) await tell('s_start')
   if (how === 'help' || first) {
-    await openGuide(!done.length)
+    await openGuide(); if (free() && !told(progress, 's_start')) await tell('s_start')
     if (free()) void voice.say(['say_next'])
-  } else void voice.say([ahead() ? 'say_next' : 'say_walk'])
+  } else if (done.length && free()) void showTrip()
+  else void voice.say([ahead() ? 'say_next' : 'say_walk'])
 }
 start().catch(e => {
   console.error(e); note.textContent = 'הַכְּפָר לֹא הִגִּיעַ. אוּלַי אֵין אִינְטֶרְנֶט?'

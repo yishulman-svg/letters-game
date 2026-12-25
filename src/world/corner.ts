@@ -18,6 +18,8 @@ export function makeCorner() {
   for (let i = 0; i < 9; i++) { const x = -2.6 + i * 0.65, y = 2.05 + (x / 3.1) ** 2 * 0.45; k.cyl(['pink', 'yellow', 'turquoise', 'purple'][i % 4], 0.17, 0, 0.34, [x, y - 0.17, -1.7], [0, 0, 0], 3) }
   k.g.position.set(cx, 0, cz); k.g.traverse(o => { o.castShadow = o.receiveShadow = true }); paint(k.g); group.add(k.g)
 
+  // one flower for every finished journey, planted around the rug
+  const bed = new THREE.Group(), flowers: { o: THREE.Object3D; size: number }[] = []; bed.position.set(cx, 0, cz); group.add(bed)
   const shown: { o: THREE.Object3D; hop: number; size: number; full: number }[] = []
   return {
     object: group,
@@ -30,10 +32,17 @@ export function makeCorner() {
         group.add(o); shown.push({ o, hop: 0, size: instantly ? 1 : 0, full })
       }
     },
+    /** As many flowers as journeys. A new one grows while she looks. */
+    garden(n: number, instantly = false) {
+      n = Math.min(n, 30); while (flowers.length > n) flowers.pop()!.o.removeFromParent()
+      while (flowers.length < n) { const i = flowers.length, a = 0.42 + (i * 5 % 12) / 12 * 2.3, r = 3.35 + Math.floor(i / 12) * 0.5, o = makeThing(i % 3 === 1 ? 'vered' : 'perach'), box = new THREE.Box3().setFromObject(o); o.position.set(Math.cos(a) * r, -box.min.y * 0.5, Math.sin(a) * r); o.rotation.y = i * 1.7; o.userData.full = 0.5; o.scale.setScalar(instantly ? 0.5 : 0.01); bed.add(o); flowers.push({ o, size: instantly ? 1 : 0 }) }
+      const { o } = flowers.at(-1) ?? { o: null }; return o ? [cx + o.position.x, cz + o.position.z] as [number, number] : null
+    },
     /** She tapped here: a gift hops. */
     tap(hit: THREE.Object3D): boolean { const i = hit.userData.gift; if (i === undefined || !shown[i]) return false; shown[i].hop = 1; return true },
     move(dt: number, t: number, calm: boolean, near: boolean) {
       if (!near) return
+      for (const f of flowers) if (f.size < 1) { f.size = Math.min(1, f.size + dt * 0.55); f.o.scale.setScalar(Math.max(0.01, (1 + 2.2 * (f.size - 1) ** 3 + 1.2 * (f.size - 1) ** 2) * 0.5)) }
       for (const [i, s] of shown.entries()) {
         s.size = Math.min(1, s.size + dt * 0.9); s.hop = Math.max(0, s.hop - dt * 0.9)
         const back = 1 + 2.2 * (s.size - 1) ** 3 + 1.2 * (s.size - 1) ** 2

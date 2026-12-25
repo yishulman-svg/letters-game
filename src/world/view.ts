@@ -21,6 +21,8 @@ export class View {
   high = 0
   /** the land she is in: where a building hides her, and how far the view from above may move */
   ground: { lift: Walk['cameraLift']; pan: [number, number, number, number] } = VILLAGE_VIEW
+  /** A scene is played: the camera stands where the film wants it. `k` goes from her own view (0) to the film (1). */
+  film: { pos: THREE.Vector3; look: THREE.Vector3; k: number } | null = null
   constructor(private camera: THREE.PerspectiveCamera, private hidden: (from: THREE.Vector3, to: THREE.Vector3) => boolean) {}
 
   /** A finger moved by this share of the screen. */
@@ -56,7 +58,9 @@ export class View {
     n.yaw += o.lesson ? shortest(n.yaw, 0) * ease : (this.yaw - n.yaw) * quick
     if (o.lesson) this.yaw = Math.round(n.yaw / (2 * Math.PI)) * 2 * Math.PI
     this.spot(cam.position, n.x, HEAD * (1 - this.high), n.z, n.yaw, n.pitch, n.dist)
-    cam.lookAt(at.set(n.x - Math.sin(n.yaw) * n.fwd, n.y, n.z - Math.cos(n.yaw) * n.fwd))
+    at.set(n.x - Math.sin(n.yaw) * n.fwd, n.y, n.z - Math.cos(n.yaw) * n.fwd)
+    if (this.film) { cam.position.lerp(this.film.pos, this.film.k); at.lerp(this.film.look, this.film.k) }
+    cam.lookAt(at)
   }
   private spot(v: THREE.Vector3, x: number, y: number, z: number, yaw: number, pitch: number, dist: number) {
     const back = Math.cos(pitch) * dist

@@ -1,3 +1,5 @@
+import { BOOKS, bookKey, titleOf } from '../content/books'
+import { journeys } from '../learning/journey'
 import { LETTERS } from '../content/letters'
 import { MARKS } from '../content/vowels'
 import { plainWord } from '../activities/games'
@@ -17,6 +19,7 @@ export function itemName(id: string): string {
   const task = id.startsWith('n_') ? taskOf(id) : null
   if (task) return task.kind === 'count' ? `המספר ${task.a}` : task.kind === 'order' ? `המספר ש${task.b > 0 ? 'אחרי' : 'לפני'} ${task.a}` : task.kind === 'compare' ? task.ask === 'sign' ? `הסימן בין \u2066${task.a}\u2069 ל־\u2066${task.b}\u2069` : `מה ${task.ask ? 'פחות' : 'יותר'}, \u2066${task.a}\u2069 או \u2066${task.b}\u2069` : `\u2066${written(task)}\u2069`
   if (id.startsWith('word_')) return plainWord(id.slice(5))
+  if (id.startsWith('book_')) { const b = BOOKS.find(b => b.id === id.slice(5)); return b ? `הספר ״${titleOf(b)}״` : id }
   if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
   if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
   if (id.startsWith('game_')) return `${letterName(id.slice(5))} (במשחקים)`
@@ -29,11 +32,24 @@ export function summary(p: Progress) {
   return { mastered: items.filter(isMastered), practise: items.filter(i => i.days === 0), growing: items.filter(i => i.days === 1), wordsMastered: words.filter(isMastered).length, words: words.length }
 }
 
+/** Two or three things to do together, without a screen, made of what she is practising now. */
+export function atHome(p: Progress): string[] {
+  const ids = summary(p).practise.map(i => i.id), few = (keep: (id: string) => boolean, n: number) => ids.filter(keep).slice(0, n), out: string[] = []
+  const words = few(id => id.startsWith('word_'), 3).map(id => plainWord(id.slice(5))), letters = [...new Set(few(id => /^(game_)?[א-ת]$/.test(id), 4).map(id => letterName(id.at(-1)!)))].slice(0, 2), sums = few(id => id.startsWith('n_') && ['add', 'sub'].includes(taskOf(id)?.kind ?? ''), 2)
+  if (letters.length) out.push(`אותיות: חפשו יחד את ${letters.map(l => `האות ${l}`).join(' ואת ')} על שלטים, על אריזות ובספרים.`)
+  if (words.length) out.push(`מילים: כתבו על פתקים ${words.map(w => `״${w}״`).join(', ')}, החביאו בבית, ובקשו ממנה לקרוא כל פתק שהיא מוצאת.`)
+  if (sums.length) out.push(`חשבון: פתרו עם כפיות או כפתורים ${sums.map(id => `\u2066${written(taskOf(id)!)}\u2069`).join(' ואת ')}. קודם מסדרים, אחר כך סופרים.`)
+  if (out.length < 2) { const read = BOOKS.filter(b => p.more.includes(bookKey(b.id))).at(-1); out.push(read ? `קריאה: בקשו ממנה לספר לכם מה קרה בספר ״${titleOf(read)}״, ואז לקרוא לכם אותו.` : 'קריאה: קראו לה סיפור קצר, ועצרו במילה קצרה שהיא יכולה לקרוא לבד.') }
+  if (out.length < 2) out.push('כתיבה: כתבו יחד את השם שלה באצבע על קמח או חול.')
+  return out
+}
+
 /** The page for parents: what she learned, what to practise, sound, and starting over. */
 export function parentPage(card: HTMLElement, p: Progress, settings: Settings, light: boolean, kept: boolean, on: { change(s: Settings): void; /** a calmer picture for a weak device */ light(on: boolean): void; /** false: it could not be erased */ reset(): boolean }): void {
   const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
   node('h2', 'להורים', page)
   if (!kept) node('p', 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.', page, 'warn')
+  const home = node('section', '', page), tips = (node('h3', 'לתרגל יחד השבוע, בלי מסך', home), node('ul', '', home)); for (const t of atHome(p)) node('li', t, tips)
   const letters = node('section', '', page); node('h3', `אותיות: ${p.done.length} מתוך ${LETTERS.length + 1}`, letters)
   const table = node('div', '', letters, 'letters')
   for (const id of [...LETTERS.map(l => l.id), 'ץ'].sort((a, b) => a.localeCompare(b, 'he'))) {
@@ -49,6 +65,8 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   }
   node('p', `העיגולים מראים אילו רמות הושלמו: ${LEVEL_NAMES.map(strip).join(', ')}.`, sums, 'small')
   if (sheet.practise + sheet.mastered) node('p', `תרגילי חיבור וחיסור: ${sheet.practise} בתרגול, ${sheet.mastered} בשליטה.`, sums)
+  const books = BOOKS.filter(b => p.more.includes(bookKey(b.id))), trips = journeys(p), shelf = node('section', '', page); node('h3', `ספרים: ${books.length} מתוך ${BOOKS.length}`, shelf); node('p', books.length ? books.map(titleOf).join(' · ') : 'עוד לא קראה ספר לבד. הספרים נמצאים במפה, תחת ״ספרים״.', shelf)
+  node('p', trips ? `מסעות יומיים שהושלמו: ${trips}. המסע הוא תרגול קצר: חזרה, דבר חדש וספר.` : 'המסע היומי, בכפתור הדגל, הוא תרגול קצר: חזרה, דבר חדש וספר.', shelf, 'small')
   const list = (title: string, ids: string[], none: string) => { const c = node('section', '', page); node('h3', title, c); node('p', ids.length ? ids.slice(0, 24).map(itemName).join(' · ') + (ids.length > 24 ? ` ועוד ${ids.length - 24}` : '') : none, c) }
   list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
   list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')
