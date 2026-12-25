@@ -93,9 +93,12 @@ export const SCENES: Record<string, (s: Stage) => Promise<Turn>> = {
   },
 }
 /** What appears when a word has been read. */
-export const WORD_PEOPLE: Record<string, string> = { ach: 'chanan', ba: 'chanan', baa: 'chana', chana: 'chana', ratz: 'chanan', kafatz: 'chanan', tamar: 'tamar' }
+export const WORD_PEOPLE: Record<string, string> = { ach: 'chanan', ba: 'chanan', baa: 'chana', chana: 'chana', ratz: 'chanan', kafatz: 'chanan', tamar: 'tamar', yeled: 'chanan' }
 export const WORD_THINGS: Record<string, string> = {
   aba: 'heart', saba: 'heart', lach: 'drop', tal: 'drop', chala: 'chala', shabat: 'chala', banana: 'banana', nachal: 'yam', nahar: 'yam', yam: 'yam', nachash: 'nachash', har: 'har', barak: 'barak', kar: 'kartiv', cham: 'shemesh',
   bakar: 'para', para: 'para', marak: 'sir', chaya: 'lavi', malka: 'keter', kad: 'kad', yad: 'yad', dvash: 'dvash', dag: 'dag', gan: 'vered', anan: 'anan', kaf: 'kaf', daf: 'daf', vav: 'vav', tzav: 'tzav', matza: 'matza',
   zahav: 'zahav', sal: 'sal', kana: 'sal', chalav: 'chalav', arnav: 'arnav', zaz: 'zachal', rach: 'karit', katan: 'achbar', lavan: 'anan', kal: 'balon',
+  mits: 'mits', sir: 'sir', pil: 'pil', shir: 'shir', ir: 'bayit', tik: 'tik', ets: 'ets', chets: 'chets', lev: 'heart', ner: 'ner', shen: 'shen', zer: 'zer', shemesh: 'shemesh', keter: 'keter', degel: 'degel', lechem: 'lechem', geshem: 'geshem', kelev: 'kelev',
+  kos: 'kos', or: 'or', chol: 'chol', chof: 'yam', tof: 'tof', dov: 'dov', sus: 'sus', tut: 'tut', chut: 'chut', shuk: 'sal', lul: 'lul', gur: 'kelev', buba: 'buba', suka: 'suka', sulam: 'sulam', dubi: 'dov', chupa: 'chupa',
+  parpar: 'parpar', achbar: 'achbar', glida: 'glida', tmuna: 'tmuna', chamor: 'chamor', chalom: 'yareach', egoz: 'egoz', oniya: 'oniya', agala: 'agala', hadas: 'hadas',
 }

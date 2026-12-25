@@ -1,4 +1,5 @@
 /** How each printed letter is written: strokes in order, each from its start to its end, in a 100 by 100 box (y down). */
+import { SCRIPT } from './script'
 export type Pt = [number, number]
 export const STROKES: Record<string, Pt[][]> = {
   ב: [[[22, 20], [60, 20], [72, 32], [72, 80]], [[84, 80], [16, 80]]],
@@ -29,6 +30,8 @@ export const STROKES: Record<string, Pt[][]> = {
   ס: [[[20, 20], [62, 20], [79, 38], [77, 60], [54, 82], [32, 64], [29, 24]]],
   ה: [[[20, 20], [62, 20], [75, 33], [75, 84]], [[29, 48], [29, 84]]],
 }
+/** Print letters by name; handwritten ones with a k in front, as in 'kא'. */
+export const strokesOf = (id: string): Pt[][] => id[0] === 'k' ? SCRIPT[id[1]] : STROKES[id]
 const mix = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -56,7 +59,7 @@ export class Tracer {
   stroke = 0
   reached = 0
   private last: Pt | null = null
-  constructor(letter: string, private near = 13) { this.strokes = STROKES[letter].map(smooth) }
+  constructor(letter: string, private near = 13) { this.strokes = strokesOf(letter).map(smooth) }
   get done() { return this.stroke >= this.strokes.length }
   lift() { this.last = null }
   /** Returns how many strokes were completed by this movement. */

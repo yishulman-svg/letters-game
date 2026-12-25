@@ -1,15 +1,16 @@
 import { LINES } from '../content/lines'
-import { LETTERS } from '../content/letters'
-import { wordsFor, type Word } from '../content/words'
+import { KEYS } from '../content/keys'
+import { LETTERS, unlockedUnits } from '../content/letters'
+import { syllableLine, type Sound } from '../content/vowels'
+import { WORDS, type Word } from '../content/words'
 import { pickChoices } from '../learning/choices'
-import { clusters, hasVowel, strip } from '../learning/hebrew'
+import { clusters, strip, units } from '../learning/hebrew'
 import type { Item } from '../learning/mastery'
 
-/** File-name part of each letter that can be played. */
-export const KEYS: Record<string, string> = { ב: 'bet', א: 'alef', ל: 'lamed', ח: 'chet', ה: 'he', נ: 'nun', ק: 'kof', ש: 'shin', ר: 'resh', מ: 'mem', ת: 'tav', י: 'yod', כ: 'kaf', ד: 'dalet', ג: 'gimel', ע: 'ayin', פ: 'pe', ו: 'vav', צ: 'tzadi', ז: 'zayin', ט: 'tet', ס: 'samech', ץ: 'tzadi_sofit' }
 /** The shape a letter takes at the end of a word, taught together with it. ץ is a lesson of its own. */
 export const FINALS: Record<string, { shape: string; name: string }> = { נ: { shape: 'ן', name: 'name_nun_sofit' }, מ: { shape: 'ם', name: 'name_mem_sofit' }, כ: { shape: 'ך', name: 'name_kaf_sofit' }, פ: { shape: 'ף', name: 'name_pe_sofit' } }
 const BASE: Record<string, string> = { ן: 'נ', ם: 'מ', ך: 'כ', ף: 'פ', ץ: 'צ' }
+export { KEYS }
 export const PLAYABLE = Object.keys(KEYS)
 const ids = new Set(LINES.map(l => l.id))
 export const textOf = (id: string): string => LINES.find(l => l.id === id)!.text
@@ -40,26 +41,37 @@ export function huntRound(target: string, rng: Rng = Math.random): Thing[] {
   return shuffle([...THINGS.filter(t => t.letter === target), ...wrong.slice(0, 3)], rng)
 }
 
-/** Up to two words: first those that use today's letter, then those due for review. */
-export function wordsToBuild(done: string[], target: string, items: Record<string, Item>, today: string): Word[] {
+/** How many letters of a word she has not met yet. */
+const unmet = (w: Word, known: string[]) => { const ok = unlockedUnits(known); return new Set(units(w.text).filter(u => !ok.has(u))).size }
+export interface Pick { items: Record<string, Item>; today: string; /** words shown lately, newest last */ recent?: string[]; rng?: Rng }
+/** Orders words for reading: fresh ones first, a missed one soon, and never the same few again and again. */
+export function rankWords(pool: Word[], cost: (w: Word) => number, { items, today, recent = [], rng = Math.random }: Pick): Word[] {
   const score = (w: Word) => {
-    const i = items[`word_${w.id}`]
-    return (strip(w.text).includes(target) ? 0 : 100) + (!i ? 10 : i.due <= today ? 0 : 20 + i.days)
+    const i = items[`word_${w.id}`], ago = recent.length - recent.lastIndexOf(w.id)
+    return cost(w) + (recent.includes(w.id) ? 104 - ago * 8 : 0) + (!i ? 0 : i.due <= today ? -6 : 4 + i.days * 3) + rng() * 10
   }
-  return wordsFor([...new Set([...done, target])]).filter(w => ids.has(`word_${w.id}`)).sort((a, b) => score(a) - score(b)).slice(0, 2)
+  return pool.filter(w => ids.has(`word_${w.id}`)).map(w => [score(w), w] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])
+}
+/** Two words: with today's letter, and with as few unmet letters as possible. */
+export const wordsToBuild = (done: string[], target: string, pick: Pick): Word[] => {
+  const known = [...new Set([...done, target])]
+  return rankWords(WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? target) ? 0 : 200) + unmet(w, known) * 25, pick).slice(0, 2)
 }
 
+const SOUNDS: [RegExp, Sound][] = [[/[\u05B7\u05B8\u05B2]/, 'a'], [/\u05B4/, 'i'], [/[\u05B5\u05B6\u05B1]/, 'e'], [/[\u05B9\u05BA\u05B3]/, 'o'], [/\u05BB|\u05D5\u05BC/, 'u']]
 /** What one tapped piece sounds like inside a word; null when it is silent (א, ה or ע without a vowel). Soft ב כ פ sound different. */
 export function pieceSound(cluster: string): string | null {
-  const shape = strip(cluster), hard = cluster.normalize('NFD').includes('\u05BC')
+  const nfd = cluster.normalize('NFD'), first = clusters(cluster)[0].normalize('NFD'), shape = strip(cluster)[0], hard = /^.[^\u05D0-\u05EA]*\u05BC/.test(nfd)
   const key = 'בכך'.includes(shape) && !hard ? (shape === 'ב' ? 'vet' : 'chaf') : 'פף'.includes(shape) && !hard ? 'fe' : KEYS[BASE[shape] ?? shape]
-  const id = `${hasVowel(cluster) ? 'syl' : 'end'}_${key}`
-  return key && ids.has(id) ? id : null
+  const sound = SOUNDS.find(([r]) => r.test(nfd === first ? first : nfd))?.[1] ?? ''
+  if (!key) return null
+  const id = syllableLine(key, sound)
+  return ids.has(id) ? id : null
 }
 
 /** The word's own pieces, shuffled, with one fair extra piece when she knows enough letters. */
 export function wordTiles(word: string, known: string[], rng: Rng = Math.random): string[] {
-  const own = clusters(word), letters = own.map(c => BASE[strip(c)] ?? strip(c))
+  const own = clusters(word), letters = own.map(c => BASE[strip(c)[0]] ?? strip(c)[0])
   const fair = known.filter(k => k !== 'ץ' && KEYS[k] && !letters.includes(k) && letters.every(l => {
     const x = LETTERS.find(q => q.id === l)
     return !x?.soundsLike.includes(k) && !x?.looksLike.includes(k)

@@ -136,6 +136,10 @@ docs/superpowers/specs/2026-12-25-letter-world-design.md
 10. **Handwritten letters (אותיות כתב):** reading and writing practice: match each print letter to its handwritten form, trace it in the taught direction, then read words in handwriting. Includes final forms.
 11. **All the vowel marks (כל הניקודים):** besides קמץ, פתח and שווא, add חיריק, צירי, סגול, חולם, קובוץ, שורוק and the חטפים: syllables, words and new recordings. Marks that sound the same (קמץ/פתח, צירי/סגול, קובוץ/שורוק) are never offered against each other in a sound question.
     For stages 10 and 11, once the new words are final, write one recording file in the same format as before (exact names, text, pronunciation), including any earlier recording that needs redoing.
+12. **Getting around like a 3D game:** a view from above, and turning the camera all the way round (360 degrees) by dragging a finger or the mouse. Every building must look right from every side.
+13. **Game levels:** each level is harder than the one before, for example letters and syllables, then short words, then longer words with every vowel mark, then handwriting. Levels add challenge; every letter stays open.
+
+**New order (asked for on 2026-12-25):** 10 and 11 come first, then 12, 13, 8 and 9. Words and spoken transitions are varied, never the same few in a row.
 
 ## Verification
 - **Automatic tests:** every word uses allowed letters; no sound-alike wrong answers; every spoken line has a file; every letter has a story, strokes and at least 3 objects; review timing is correct.

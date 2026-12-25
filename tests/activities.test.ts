@@ -14,8 +14,10 @@ import { CAST } from '../src/world/cast'
 import { ORDER } from '../src/content/order'
 import { FINALS, huntRound, KEYS, pieceSound, PLAYABLE, soundOf, sylText, textOf, THINGS, wordsToBuild, wordTiles } from '../src/activities/plan'
 import { smooth, STROKES, Tracer, type Pt } from '../src/activities/strokes'
+import { VOWEL_WORDS } from '../src/content/vowels'
 import { PLACES } from '../src/world/map'
 
+const PICK = (over: object = {}) => ({ items: {}, today: '2026-12-25', rng: () => 0.5, ...over })
 const seeded = (n: number) => () => (n = (n * 16807) % 2147483647) / 2147483647
 const L = (id: string) => LETTERS.find(l => l.id === id)!
 
@@ -39,7 +41,7 @@ describe('scenes', () => {
     const src = readFileSync('src/activities/stories.ts', 'utf8')
     for (const m of src.matchAll(/thing\('(\w+)'/g)) expect(canMake(m[1]), m[1]).toBe(true)
     for (const m of src.matchAll(/person\('(\w+)'/g)) expect(m[1] in CAST || existsSync(`public/models/${m[1]}.glb`), m[1]).toBe(true)
-    for (const w of [...Object.keys(WORD_THINGS), ...Object.keys(WORD_PEOPLE)]) expect(WORDS.some(x => x.id === w), w).toBe(true)
+    for (const w of [...Object.keys(WORD_THINGS), ...Object.keys(WORD_PEOPLE)]) expect([...WORDS, ...VOWEL_WORDS].some(x => x.id === w), w).toBe(true)
     for (const t of Object.values(WORD_THINGS)) expect(canMake(t), t).toBe(true)
   })
 })
@@ -56,7 +58,8 @@ describe('every playable letter', () => {
   it('works for every letter even when it is the very first one played', () => {
     for (const id of ORDER) {
       expect(huntRound(id).length, id).toBe(6)
-      for (const w of wordsToBuild([], id, {}, '2026-12-25')) expect(wordTiles(w.text, [id]).length, id).toBeGreaterThan(1)
+      const ws = wordsToBuild([], id, PICK()); expect(ws, id).toHaveLength(2); expect(ws[0].text, id).toMatch(new RegExp(`[${id}${FINALS[id]?.shape ?? ''}]`))
+      for (const w of ws) expect(wordTiles(w.text, [id]).length, id).toBeGreaterThan(1)
     }
   })
 })
@@ -73,15 +76,21 @@ describe('word building', () => {
   it('cuts words into letters with their marks', () => {
     expect(clusters('בָּאָה')).toHaveLength(3); expect(clusters('חַלָּה').join('')).toBe('חַלָּה'.normalize('NFC').normalize('NFD').normalize('NFC'))
   })
-  it('uses only words she can read, today\'s letter first', () => {
-    expect(wordsToBuild([], 'ב', {}, '2026-12-25')).toEqual([])
-    expect(wordsToBuild(['ב'], 'א', {}, '2026-12-25').map(w => w.id)).toEqual(['aba', 'ba'])
-    expect(wordsToBuild(['ב', 'א', 'ל'], 'ח', {}, '2026-12-25').map(w => w.id)).toEqual(['ach', 'lach'])
-    expect(wordsToBuild(['ב', 'א', 'ל', 'ח'], 'ה', {}, '2026-12-25').map(w => w.id)).toEqual(['baa', 'chala'])
+  it('starts with today\'s letter, in words made of letters she knows', () => {
+    const known = (done: string[], id: string) => wordsFor([...done, id]).map(w => w.id)
+    for (let n = 1; n < 40; n++) for (const [done, id] of [[['ב'], 'א'], [['ב', 'א', 'ל'], 'ח'], [['ב', 'א', 'ל', 'ח'], 'ה']] as [string[], string][]) {
+      const ws = wordsToBuild(done, id, PICK({ rng: seeded(n) }))
+      expect(new Set(ws.map(w => w.id)).size).toBe(2); for (const w of ws) { expect(w.text).toContain(id); expect(known(done, id)).toContain(w.id) }
+    }
   })
-  it('offers a missed word again before a new one', () => {
-    const items = { word_ba: answer(newItem('word_ba'), false, '2026-12-25'), word_aba: answer(newItem('word_aba'), true, '2026-12-25') }
-    expect(wordsToBuild(['ב', 'א'], 'ל', items, '2026-12-25')[0].id).toBe('ba')
+  it('does not give the same few words again and again', () => {
+    const recent: string[] = [], rng = seeded(7), items: Record<string, ReturnType<typeof newItem>> = {}
+    // she misses every word, on one single day: the hardest case
+    for (let n = 0; n < 12; n++) for (const w of wordsToBuild(['ב', 'א', 'ל', 'ה'], 'ח', { items, today: '2026-12-25', recent, rng })) {
+      expect(recent.slice(-3), `round ${n}`).not.toContain(w.id)
+      recent.push(w.id); items[`word_${w.id}`] = answer(items[`word_${w.id}`] ?? newItem(`word_${w.id}`), false, '2026-12-25')
+    }
+    expect(new Set(recent).size).toBeGreaterThan(5)
   })
   it('sounds each piece, and keeps a closing א or ה silent', () => {
     const say = (t: string) => clusters(t).map(pieceSound)
@@ -89,7 +98,7 @@ describe('word building', () => {
     expect(say('חַלָּה')).toEqual(['syl_chet', 'syl_lamed', null])
   })
   it('gives every letter from א on a word made only of letters she knows, once ב and ל are past', () => {
-    ORDER.forEach((id, i) => { if (!'בל'.includes(id)) { const w = wordsToBuild(ORDER.slice(0, i), id, {}, '2026-12-25'); expect(w.length, id).toBeGreaterThan(0); expect(w[0].text, id).toMatch(new RegExp(`[${id}${FINALS[id]?.shape ?? ''}]`)) } })
+    ORDER.forEach((id, i) => { if (!'בל'.includes(id)) { const w = wordsToBuild(ORDER.slice(0, i), id, PICK()); expect(w[0].text, id).toMatch(new RegExp(`[${id}${FINALS[id]?.shape ?? ''}]`)); expect(wordsFor(ORDER.slice(0, i + 1)), id).toContainEqual(w[0]) } })
   })
   it('has a voice line for every word and every sounded piece', () => {
     for (const w of wordsFor(ORDER)) {

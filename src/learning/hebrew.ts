@@ -22,10 +22,14 @@ export function units(text: string): string[] {
 }
 export const baseLetter = (unit: string): string => FINAL[unit] ?? unit
 
-/** A pointed word cut into what she taps: each letter together with its marks. */
+/** A pointed word cut into what she taps: each letter with its marks. A quiet ו or י that only carries a vowel stays with its letter: סוּס is סוּ + ס. */
 export function clusters(text: string): string[] {
   const out: string[] = []
   for (const c of text.normalize('NFD')) if (MARK.test(c) && out.length) out[out.length - 1] += c; else out.push(c)
+  for (let i = out.length - 1; i > 0; i--) {
+    const c = out[i], carries = (c === '\u05D5\u05B9' || c === '\u05D5\u05BC') && !hasVowel(out[i - 1]), quiet = c === '\u05D9' && /[\u05B4\u05B5]/.test(out[i - 1])
+    if (carries || quiet) out.splice(i - 1, 2, out[i - 1] + c)
+  }
   return out.map(c => c.normalize('NFC'))
 }
 export const hasVowel = (cluster: string): boolean => /[\u05B1-\u05BB\u05C7]/.test(cluster.normalize('NFD'))

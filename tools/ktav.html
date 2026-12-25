@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/node_modules/@fontsource/gveret-levin/hebrew-400.css"><style>body{margin:0;background:#fff}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Development only: the cursive font on a 100 by 100 grid, with our writing paths on top. ?from=0&n=9
+import { SCRIPT, SCRIPT_BOX } from '/src/activities/script.ts'
+import { smooth } from '/src/activities/strokes.ts'
+const q = new URLSearchParams(location.search), all = [...'אבגדהוזחטיכךלמםנןסעפףצץקרשת'], ids = all.slice(+q.get('from'), +q.get('from') + +(q.get('n') ?? 9)), S = 380, cols = +(q.get("cols") ?? 5)
+c.width = S * cols; c.height = S * Math.ceil(ids.length / cols); c.style.width = c.width / 2 + 'px'; const x = c.getContext('2d')
+await document.fonts.load('80px "Gveret Levin"', 'א')
+ids.forEach((id, i) => {
+  x.setTransform(S / 116, 0, 0, S / 116, (i % cols) * S + 28, Math.floor(i / cols) * S + 28)
+  x.lineWidth = .2; x.font = '4px sans-serif'; x.textAlign = 'center'
+  for (let g = 0; g <= 100; g += 10) { x.strokeStyle = g % 50 ? '#ccd' : '#88a'; x.beginPath(); x.moveTo(g, 0); x.lineTo(g, 100); x.moveTo(0, g); x.lineTo(100, g); x.stroke(); x.fillStyle = '#669'; if (g % 20 === 0) { x.fillText(g, g, -2); x.fillText(g, -4, g + 1) } }
+  const b = SCRIPT_BOX; x.font = `${b.size}px "Gveret Levin"`; x.fillStyle = '#2b214066'; x.fillText(id, 50, b.base)
+  ;(SCRIPT[id] ?? []).map(smooth).forEach((s, n) => { x.beginPath(); s.forEach((p, k) => k ? x.lineTo(...p) : x.moveTo(...p)); x.strokeStyle = ['#e8403f', '#3f7df5', '#19b56b'][n]; x.lineWidth = 1.6; x.stroke(); x.beginPath(); x.arc(...s[0], 2.4, 0, 7); x.fillStyle = x.strokeStyle; x.fill() })
+}); document.title = 'ready'
+</script>

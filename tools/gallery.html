@@ -4,7 +4,8 @@
 import * as THREE from 'three'
 import { makeThing } from '/src/world/things.ts'
 import { MORE } from '/src/world/things-more.ts'
-const q = new URLSearchParams(location.search), ids = Object.keys(MORE).slice(+q.get('from'), +q.get('from') + 32), W = 1160, H = 780, cols = 8
+import { VOWEL_THINGS } from '/src/world/things-vowels.ts'
+const q = new URLSearchParams(location.search), ids = Object.keys(q.has('vowels') ? VOWEL_THINGS : MORE).slice(+q.get('from'), +q.get('from') + 32), W = 1160, H = 780, cols = 8
 const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = .92
 const s = new THREE.Scene(); s.background = new THREE.Color('#f4f0fa'); s.add(new THREE.HemisphereLight('#d6e6ff', '#e6d0ac', 1.8)); const l = new THREE.DirectionalLight('#ffecd0', 3.7); l.position.set(-19, 21, 17); s.add(l)
 const cam = new THREE.OrthographicCamera(-10.6, 10.6, 7.1, -7.1, .1, 100); cam.position.z = 30

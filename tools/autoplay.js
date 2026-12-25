@@ -1,7 +1,7 @@
 // Test helper for the development server only: plays a lesson through real page events.
-import { smooth, STROKES } from '/src/activities/strokes.ts'
-import { THINGS } from '/src/activities/plan.ts'
-import { clusters } from '/src/learning/hebrew.ts'
+import { smooth, strokesOf } from '/src/activities/strokes.ts'
+import { pieceSound, THINGS } from '/src/activities/plan.ts'
+import { clusters, strip } from '/src/learning/hebrew.ts'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const until = async (f, ms = 40000) => { for (let t = 0; t < ms; t += 50) { const v = f(); if (v) return v; await sleep(50) } throw new Error('timeout: ' + f) }
 const send = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, bubbles: true, button: 0 }))
@@ -12,7 +12,7 @@ export async function trace(id, rounds = 2) {
   for (let n = 0; n < rounds; n++) {
     const cv = await until(() => document.querySelector('.card.trace canvas:not(.won)')), r = cv.getBoundingClientRect()
     await sleep(150)
-    for (const s of STROKES[id].map(smooth)) {
+    for (const s of strokesOf(id).map(smooth)) {
       const at = p => [r.left + (p[0] + 6) / 112 * r.width, r.top + (p[1] + 6) / 112 * r.height]
       send(cv, 'pointerdown', ...at(s[0])); for (const p of s) { send(cv, 'pointermove', ...at(p)); await sleep(4) } send(cv, 'pointerup', ...at(s.at(-1)))
     }
@@ -27,6 +27,46 @@ export const wrong = id => items().map(o => o.userData.thing).find(x => !right(i
 export async function hunt(id) { await huntReady(); for (const t of right(id)) { pick(t); await sleep(250) } }
 export const syllable = async id => { const b = await until(() => step() === 3 && [...document.querySelectorAll('.tile')].find(t => t.textContent === id)); const n = document.querySelectorAll('.tile').length; b.click(); return n }
 export async function word(text) { await until(() => document.querySelectorAll('.slot').length === clusters(text).length && !document.querySelector('.slot.big, .slot.full')); for (const c of clusters(text)) { [...document.querySelectorAll('.tile:not(:disabled)')].find(t => t.textContent === c).click(); await sleep(150) } }
+/** Build whatever word is on the card: its pieces are read from the game's own record of shown words. */
+export async function anyWord(script = false) {
+  const { WORDS } = await import('/src/content/words.ts'), { VOWEL_WORDS } = await import('/src/content/vowels.ts')
+  await until(() => document.querySelectorAll('.slot').length && !document.querySelector('.slot.big, .slot.full') && (dev.progress.recent.at(-1) !== window.LASTWORD))
+  const id = window.LASTWORD = dev.progress.recent.at(-1), text = [...WORDS, ...VOWEL_WORDS].find(w => w.id === id).text
+  for (const c of script ? [...strip(text)] : clusters(text)) { [...document.querySelectorAll('.tile:not(:disabled):not(.used)')].find(t => t.textContent === c).click(); await sleep(150) }
+  return text
+}
+/** Answer an open choice, one wrong try first when `slip`. */
+async function choose(target, slip) {
+  await until(() => document.querySelector('.slot.big.next') && document.querySelectorAll('.tile:not(:disabled)').length === 3)
+  await sleep(120); const tiles = [...document.querySelectorAll('.tile')], good = tiles.find(t => target(t.textContent))
+  if (slip) { tiles.find(t => t !== good).click(); await sleep(100) } good.click(); await until(() => !document.contains(good) || good.classList.contains('used')); await until(() => !document.contains(good) || step() < 0, 4000).catch(() => {})
+}
+/** Plays marks ('kamatz') and handwritten letters ('א') from the chooser. Results in window.LOG. */
+export async function playExtra(ids) {
+  const { LINES } = await import('/src/content/lines.ts'), { MARKS } = await import('/src/content/vowels.ts'), { FINALS } = await import('/src/activities/plan.ts')
+  const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], real = dev.voice.say; let asked = []
+  dev.voice.say = async lines => { asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
+  const map = () => document.querySelectorAll('.bar .round')[1], exit = () => document.querySelectorAll('.bar .round')[2]
+  try {
+    for (const id of ids) {
+      const mark = MARKS.find(m => m.id === id); let at = 'open'; const words = []
+      try {
+        if (!document.querySelector('.card.map')) { map().click(); await sleep(100) }
+        document.querySelector(mark ? '.tab.vowels' : '.tab.script').click(); await sleep(100)
+        const stops = [...document.querySelectorAll('.stop')]; (mark ? stops[MARKS.indexOf(mark)] : stops.find(b => b.textContent === id)).click(); await until(() => step() >= 0, 5000)
+        if (mark) {
+          at = 'hunt'; for (let n = 0; n < 4; n++) { at = `hunt ${n}`; await until(() => asked[0]?.startsWith('say_looking') && document.querySelector('.slot.big.next') && document.querySelectorAll('.tile:not(:disabled)').length === 3); const want = asked[1]; await choose(t => pieceSound(t) === want, n === 0) }
+          at = 'words'; words.push(await anyWord(), await anyWord())
+        } else {
+          at = 'trace'; await trace('k' + id); const f = id === 'צ' ? 'ץ' : FINALS[id]?.shape; if (f) { at = 'final'; await trace('k' + f, 1) }
+          at = 'print to script'; await choose(t => t === id, true); at = 'script to print'; await choose(t => t === id, false)
+          at = 'word'; words.push(await anyWord(true))
+        }
+        at = 'end'; await until(() => document.querySelector('.card.map'), 20000); LOG.push(`${id} ok ${words.join(' ')} ${dev.progress.more.at(-1)}`)
+      } catch (e) { LOG.push(`${id} FAILED at ${at}: ${e.message}`); exit().click(); await sleep(900) }
+    }
+  } finally { dev.voice.say = real; LOG.push('END') }
+}
 export const over = () => until(() => step() < 0 && document.querySelector('.steps').hidden)
 export { step, say, sleep, until, items }
 
@@ -37,17 +77,17 @@ export const pretend = letters => localStorage.setItem('letters-game', JSON.stri
 
 /** Plays whole lessons one after another without waiting for speech. Results in window.LOG. */
 export async function playAll(ids) {
-  const { wordsToBuild, FINALS } = await import('/src/activities/plan.ts'), { PLACES } = await import('/src/world/map.ts'), { LINES } = await import('/src/content/lines.ts')
+  const { FINALS } = await import('/src/activities/plan.ts'), { PLACES } = await import('/src/world/map.ts'), { LINES } = await import('/src/content/lines.ts')
   const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], spoken = window.SPOKEN = new Set(), real = dev.voice.say
   dev.voice.say = async (lines, o) => { for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
   try {
     for (const id of ids) {
-      const p = PLACES.find(q => q.id === id), before = [...dev.done], t0 = performance.now(); let at = 'walk'
+      const p = PLACES.find(q => q.id === id), t0 = performance.now(); let at = 'walk'
       try {
         dev.her.position.set(p.stand[0], 0, p.stand[1] + 2); dev.goTo(p.stand); await until(() => step() >= 0, 15000)
         at = 'trace'; await trace(id); if (FINALS[id]) { at = 'final'; await trace(FINALS[id].shape, 1) }
         at = 'hunt'; await hunt(id); if (id !== 'ץ') { at = 'syllable'; await syllable(id) } else await until(() => step() === 3)
-        at = 'words'; const words = wordsToBuild(before, id, dev.progress.items, new Date().toISOString().slice(0, 10)).map(w => w.text); for (const w of words) await word(w)
+        at = 'words'; const words = [await anyWord(), await anyWord()]
         at = 'end'; await over(); await until(() => dev.done.includes(id), 3000)
         LOG.push(`${id} ok ${Math.round((performance.now() - t0) / 1000)}s ${words.join(' ')}`)
       } catch (e) { LOG.push(`${id} FAILED at ${at}: ${e.message}`); document.querySelectorAll('.bar .round')[2].click(); await sleep(800) }

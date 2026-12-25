@@ -1,13 +1,18 @@
 import '@fontsource/rubik/hebrew-500.css'
 import '@fontsource/rubik/hebrew-700.css'
+import '@fontsource/gveret-levin/hebrew-400.css'
 import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { playPlace, type Actor, type World } from './activities/flow'
+import type { Actor, World } from './activities/craft'
+import { markOf, playScript, playVowel } from './activities/extra'
+import { playPlace } from './activities/flow'
 import { Voice } from './audio/voice'
 import { CAST } from './world/cast'
 import { emptyProgress, loadProgress, saveProgress } from './learning/store'
-import { Screen } from './ui/screen'
+import { ALEFBET } from './content/order'
+import { MARKS, wear } from './content/vowels'
+import { Screen, type Tab } from './ui/screen'
 import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
@@ -132,35 +137,50 @@ async function start() {
     scene, camera, ticks: new Set(), load: person,
     pose: (name, face) => { pose = { name, face } }, gabiAt: p => { gabiSpot = p; think = 0 },
   }
-  const arrive = async (place: Place) => {
+  const save = () => { if (storage) saveProgress(progress, storage) }
+  /** Any lesson: everything else waits until it ends. Returns null when she left early. */
+  const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<boolean | null> => {
     const mine = lesson = new AbortController()
     path = []; keys.clear(); marker.visible = false; pose = { name: 'idle' }; screen.offer(null)
     let fresh = false
-    try {
-      fresh = await playPlace({ place, world: stage, voice, screen, progress, signal: mine.signal, save: () => { if (storage) saveProgress(progress, storage) }, coloured: () => returnColour(done) })
-    } catch (e) { console.error(e); screen.activity(null) }
-    const quit = mine.signal.aborted
-    left = place; lesson = null; gabiSpot = null
-    if (quit) { pose = null; void voice.say(['say_next']); return }
+    try { fresh = await play(mine.signal) } catch (e) { console.error(e); screen.activity(null) }
+    left = placeAt(her.position.x, her.position.z); lesson = null; gabiSpot = null
+    if (mine.signal.aborted) { pose = null; return null }
     const cheer = pose = { name: 'cheer' }
     setTimeout(() => { if (pose === cheer) pose = null }, 2600)
+    return fresh
+  }
+  const arrive = async (place: Place) => {
+    const fresh = await teach(signal => playPlace({ place, world: stage, voice, screen, progress, signal, save, coloured: () => returnColour(done) }))
+    if (fresh === null) return void voice.say(['say_next'])
     const lines = fresh ? ['say_colour'] : ['yes_1']
     if (!nextPlace(done)) lines.push('say_share')
     else { if (!shared) { lines.push('say_share'); shared = true } lines.push('say_next') }
     void voice.say(lines)
   }
+  /** Vowel marks and handwriting are learned wherever she stands. Afterwards the list opens again, with one more in colour. */
+  const study = async (tab: Tab, id: string) => {
+    const at: Point = [her.position.x, her.position.z]; voice.hush()
+    const fresh = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
+    if (fresh === null) return void voice.say(['say_next'])
+    await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap(tab, false)
+  }
+  const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
   screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson) void arrive(p) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   const closeMap = () => { choosing = false; screen.clear() }
-  screen.onMap = () => {
-    if (choosing) return closeMap()
-    if (!ready || lesson) return
-    choosing = true; keys.clear(); path = []; const next = nextPlace(done)
-    screen.letters(PLACES.map(p => ({ id: p.id, tint: p.tint, state: done.includes(p.id) ? 'done' : p === next ? 'next' : 'open' })), id => { closeMap(); void travel(PLACES.find(p => p.id === id)!) })
-    void voice.say(['say_map'])
+  const openMap = (tab: Tab, speak = true) => {
+    choosing = true; keys.clear(); path = []; screen.offer(null)
+    const next = nextPlace(done), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
+    const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const }))
+      : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
+        : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
+    screen.letters(tab, stops, id => { closeMap(); if (tab === 'letters') void travel(PLACES.find(p => p.id === id)!); else void study(tab, id) }, t => openMap(t))
+    if (speak) void voice.say([tab === 'letters' ? 'say_map' : `tab_${tab}`])
   }
+  screen.onMap = () => { if (choosing) closeMap(); else if (ready && !lesson) openMap('letters') }
   async function travel(place: Place) {
     voice.hush(); left = undefined; const from: Point = [her.position.x, her.position.z], way = [from, ...route(from, place.stand)]
     let far = 0; for (let i = 1; i < way.length; i++) far += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])

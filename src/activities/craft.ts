@@ -1,0 +1,76 @@
+import * as THREE from 'three'
+import type { Voice } from '../audio/voice'
+import type { Word } from '../content/words'
+import { clusters, strip } from '../learning/hebrew'
+import { answer, dayKey, newItem } from '../learning/mastery'
+import type { Progress } from '../learning/store'
+import type { Screen } from '../ui/screen'
+import type { Point } from '../world/map'
+import { makeThing } from '../world/things'
+import { pieceSound, shuffle, wordTiles } from './plan'
+import { WORD_PEOPLE, WORD_THINGS } from './stories'
+
+export interface Actor { object: THREE.Object3D; act(name: string): void; update(dt: number): void }
+export interface World {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera
+  ticks: Set<(dt: number, t: number) => void>
+  load(name: string): Promise<Actor>
+  /** her pose while she is busy; null = normal */
+  pose(name: string, faceTo?: Point): void
+  gabiAt(p: Point): void
+}
+export interface Setting { world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; /** where she stands */ at: Point }
+export class Left extends Error {}
+export const ease = (k: number) => k * k * (3 - 2 * k)
+export const bounce = (k: number) => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2
+
+/** What every lesson needs: props and movements that disappear with it, and waiting that stops when she leaves. */
+export function craft({ world, voice, screen, progress, save, signal, at: [sx, sz] }: Setting) {
+  const today = dayKey(new Date())
+  const props: THREE.Object3D[] = [], ticks: ((dt: number, t: number) => void)[] = []
+  const add = (o: THREE.Object3D, to: THREE.Object3D = world.scene) => { props.push(o); to.add(o); return o }
+  const every = (f: (dt: number, t: number) => void) => { ticks.push(f); world.ticks.add(f) }
+  const check = () => { if (signal.aborted) throw new Left() }
+  const wait = async (ms: number) => { await new Promise<void>(r => { const t = setTimeout(r, ms); signal.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true }) }); check() }
+  const say = async (ids: string[], at?: [number, () => void]) => { await voice.say(ids, { signal, at }); check() }
+  const move = (ms: number, f: (k: number) => void) => new Promise<void>(done => {
+    if (signal.aborted) return done()
+    let n = 0
+    const tick = (dt: number) => { n = Math.min(1, n + dt * 1000 / ms); f(n); if (n === 1) { world.ticks.delete(tick); done() } }
+    ticks.push(tick); world.ticks.add(tick); signal.addEventListener('abort', () => done(), { once: true })
+  })
+  const learn = (item: string, ok: boolean) => { progress.items[item] = answer(progress.items[item] ?? newItem(item), ok, today); save() }
+  const person = async (name: string, x: number, z: number, from = 0) => {
+    const a = await world.load(name); check()
+    add(a.object); every(dt => a.update(dt)); a.object.position.set(sx + x + from, 0, sz + z); a.object.rotation.set(0, 0, 0); a.object.visible = true
+    if (from) { a.act('walk'); a.object.rotation.y = from > 0 ? -Math.PI / 2 : Math.PI / 2; void move(Math.abs(from) * 750, k => { a.object.position.x = sx + x + from * (1 - k) }).then(() => { a.object.rotation.y = 0; a.act('idle') }) } else a.act('idle')
+    return a
+  }
+  const thing = (name: string, size: number, x: number, y: number, z: number) => { const o = makeThing(name); o.scale.setScalar(size); o.position.set(sx + x, y, sz + z); return add(o) }
+  /** The word she read comes to life beside her. */
+  async function alive(word: string, text: string, script = false) {
+    screen.word(text, script); world.pose('cheer'); voice.chime(5)
+    const who = WORD_PEOPLE, what = WORD_THINGS
+    if (who[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const a = await person(who[word], 1.75, 0.3, 2.4); a.object.userData.guest = true; void wait(1900).then(() => a.act('cheer'), () => {}) }
+    else if (what[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const o = thing(what[word], 0.01, 1.3, 1.6, 0.6); o.userData.guest = true; every((_, t) => { o.rotation.y = Math.sin(t) * 0.5; o.position.y = 1.6 + Math.sin(t * 2) * 0.08 }); await move(700, k => o.scale.setScalar(Math.max(0.01, bounce(k) * 0.7))) }
+    check()
+  }
+  const strike = () => { for (const p of props.splice(0)) p.removeFromParent(); for (const f of ticks.splice(0)) world.ticks.delete(f) }
+
+  /** Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
+  async function buildWord(w: Word, known: string[], script = false) {
+    const line = `word_${w.id}`, pieces = script ? [...strip(w.text)] : clusters(w.text); let clean = true
+    progress.recent = [...progress.recent.filter(x => x !== w.id), w.id].slice(-12); save()
+    void voice.say([script ? 'say_script_word' : 'say_build', line], { signal })
+    await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known), signal, {
+      right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([s], { signal }); else { voice.hush(); voice.chime(i) } },
+      wrong: () => { clean = false; void voice.say(['say_again', line], { signal }) },
+    }, script ? w.text : undefined); check()
+    if (!script) for (let i = 0; i < pieces.length; i++) { screen.light(i); const s = pieceSound(pieces[i]); if (s) await say([s]); else await wait(350) }
+    screen.light(-1); await say([line]); learn(script ? `script_${w.id}` : line, clean)
+    await alive(w.id, w.text, script); await say([line, 'yes_1'])
+  }
+  return { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today }
+}
+/** Shuffled, but never already solved. */
+const mixed = (xs: string[]): string[] => { for (let n = 0; n < 8; n++) { const s = shuffle(xs); if (s.join() !== xs.join()) return s } return [...xs].reverse() }

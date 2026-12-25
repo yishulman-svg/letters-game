@@ -14,7 +14,19 @@ export function fileFor(id: string): string | null {
 const synth = typeof speechSynthesis === 'undefined' ? null : speechSynthesis
 const hebrew = () => synth?.getVoices().find(v => /^(he|iw)/i.test(v.lang) && v.localService)
 /** A bare pointed letter confuses these voices, so a silent א follows it. Lone consonants would come out wrong, so they stay silent. */
-const standIn = (id: string) => id.startsWith('end_') ? null : id.startsWith('syl_') ? TEXT.get(id)! + 'א' : TEXT.get(id)!
+const standIn = (id: string) => id.startsWith('end_') ? null : /^syl_[a-z]+$/.test(id) ? TEXT.get(id)! + 'א' : /^syl_\w+_e$/.test(id) ? TEXT.get(id)! + 'ה' : TEXT.get(id)!
+
+/** Some lines have several wordings. One is picked at random, never the same twice in a row, and only among recorded ones. */
+const FAMILIES = ['say_next', 'say_again', 'say_build', 'say_trace', 'say_hunt', 'say_looking', 'say_colour', 'say_share', 'yes']
+const said = new Map<string, string>()
+export function vary(id: string, rng: () => number = Math.random, recordedOnly = true): string {
+  const base = id.replace(/_\d+$/, '')
+  if (!FAMILIES.includes(base)) return id
+  const all = LINES.map(l => l.id).filter(x => x.replace(/_\d+$/, '') === base || (base === 'say_next' && x === 'say_map'))
+  const ok = all.filter(x => (!recordedOnly || fileFor(x)) && x !== said.get(base)), pick = ok[Math.floor(rng() * ok.length)] ?? id
+  said.set(base, pick); return pick
+}
+
 
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
@@ -38,9 +50,10 @@ export class Voice {
     }))
   }
   /** Starts at once (no waiting first), so it also works directly inside a tap. A new call replaces the old one. */
-  async say(ids: string[], o: SayOptions = {}): Promise<void> {
+  async say(lines: string[], o: SayOptions = {}): Promise<void> {
+    const ids = lines.map(id => vary(id))
     this.stop?.()
-    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_'))) this.last = ids
+    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_'))) this.last = ids
     let live = true
     const end = () => { live = false }
     this.stop = end
@@ -93,7 +106,7 @@ export class Voice {
       const file = fileFor(id)
       if (!file) {
         silent = true; el.pause(); const v = hebrew(), words = standIn(id)
-        if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.onend = finish; speech.onerror = () => { speech = null }; synth!.speak(speech) }
+        if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.onerror = () => { speech = null }; speech.onend = () => { if (spent > quiet * 0.35) finish(); else speech = null } /* some devices end at once without a sound: then the text stays long enough to read */; synth!.speak(speech) }
         return
       }
       el.src = this.files.get(file) ?? url(file)
