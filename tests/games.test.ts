@@ -32,7 +32,7 @@ describe('levels', () => {
   it('harder levels add one more extra piece', () => { expect(wordTiles('דָּג', ALL, Math.random, 2).length).toBe(4); expect(wordTiles('דָּג', ALL, Math.random, 0).length).toBe(2) })
   it('keeps finished levels, and old saves count as level 2', () => {
     const p = emptyProgress(); expect(p.level).toBe(1); p.done.push('ב'); p.more.push(levelKey(1, 'ב'), levelKey(3, 'ב')); expect(starsOf(p, 'ב')).toEqual([1, 3]); expect(starsOf(p, 'א')).toEqual([])
-    const load = (o: object) => loadProgress({ getItem: () => JSON.stringify(o), setItem: () => {} }); expect(load({ v: 1, done: ['ב'], items: {} }).level).toBe(2); expect(load({ v: 1, done: [], items: {}, level: 9 }).level).toBe(1); expect(load({ v: 1, done: [], items: {}, level: 4 }).level).toBe(4)
+    const load = (o: object) => loadProgress({ getItem: () => JSON.stringify(o), setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 }); expect(load({ v: 1, done: ['ב'], items: {} }).level).toBe(2); expect(load({ v: 1, done: [], items: {}, level: 9 }).level).toBe(1); expect(load({ v: 1, done: [], items: {}, level: 4 }).level).toBe(4)
   })
   it('suggests the next level after five letters, once', () => {
     const p = emptyProgress(); for (const l of 'באלח') p.more.push(levelKey(1, l)); expect(suggested(p, ALL)).toBeNull(); p.more.push(levelKey(1, 'ה')); expect(suggested(p, ALL)).toBe(2); p.more.push(levelKey(2, 'ה')); expect(suggested(p, ALL)).toBeNull(); p.level = 4; expect(suggested(p, ALL)).toBeNull()

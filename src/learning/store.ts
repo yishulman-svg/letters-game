@@ -1,7 +1,7 @@
 import type { Item } from './mastery'
 
 export interface Progress { v: 1; /** letters whose place has its colour back */ done: string[]; items: Record<string, Item>; /** finished vowel marks (m_...), handwritten letters (k...), levels (2ב) and letters met inside words (u...) */ more: string[]; /** words shown lately, newest last */ recent: string[]; /** her level, 1 to 4 */ level: number; /** changes when a parent starts over, so another open tab cannot bring the old progress back */ since: number }
-type Store = Pick<Storage, 'getItem' | 'setItem'>
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 export const KEY = 'letters-game'
 export const emptyProgress = (since = 0): Progress => ({ v: 1, done: [], items: {}, more: [], recent: [], level: 1, since })
 
@@ -16,32 +16,82 @@ export function readProgress(text: string | null): Progress | null {
     if (!ok) return null
     const list = (x: unknown): string[] => Array.isArray(x) ? x.filter(d => typeof d === 'string') : [] // added later: old saves lack them
     const more = list(p.more)
+    // Bingo and the bridge used to count under the letter itself, which now means a whole lesson: kept, under the name of the games.
+    const items = { ...p.items }
+    for (const [id, i] of Object.entries(items) as [string, Item][]) if (id.length === 1 && i.days > 0 && !p.done.includes(id)) { delete items[id]; items[`game_${id}`] ??= { ...i, id: `game_${id}` } }
     // A letter finished before there were levels: it was a level 2 lesson. Written down once, so a later level never hides it.
     for (const d of p.done) if (![1, 2, 3, 4].some(n => more.includes(`${n}${d}`))) more.push(`2${d}`)
-    return { ...p, more, recent: list(p.recent), level: [1, 2, 3, 4].includes(p.level) ? p.level : p.done.length ? 2 : 1, since: Number.isFinite(p.since) ? p.since : 0 }
+    return { ...p, items, more, recent: list(p.recent), level: [1, 2, 3, 4].includes(p.level) ? p.level : p.done.length ? 2 : 1, since: Number.isFinite(p.since) ? p.since : 0 }
   } catch { return null }
 }
-export function loadProgress(store: Store): Progress { try { return readProgress(store.getItem(KEY)) ?? emptyProgress() } catch { return emptyProgress() } }
+/* How it is kept. The key above holds the whole progress as it was when she started over (or when an older version of the game
+ * last wrote it). Everything learned since has a key of its own, such as "letters-game:0:d:ב": the number is `since`, so what
+ * belongs to before a new start is never counted. Two open tabs therefore never write over each other, not even in the same instant. */
+const PARTS = `${KEY}:`
+export const isProgressKey = (key: string): boolean => key === KEY || key.startsWith(PARTS)
+const readItem = (text: string | null): Item | null => { try { const i = JSON.parse(text ?? 'null'); return isItem(i) ? i : null } catch { return null } }
+const keysOf = (store: Store): string[] => Array.from({ length: store.length }, (_, i) => store.key(i) ?? '').filter(k => k.startsWith(PARTS))
+
+/** What is stored now; null when nothing is. */
+function stored(store: Store): Progress | null {
+  const whole = readProgress(store.getItem(KEY)), p = whole ?? emptyProgress(), mine = `${PARTS}${p.since}:`; let any = !!whole
+  for (const key of keysOf(store)) if (key.startsWith(mine)) {
+    const name = key.slice(mine.length), text = store.getItem(key), kind = name.slice(0, 2), id = name.slice(2); any = true
+    if (kind === 'd:' && !p.done.includes(id)) p.done.push(id)
+    else if (kind === 'm:' && !p.more.includes(id)) p.more.push(id)
+    else if (kind === 'i:') { const i = readItem(text); if (i) p.items[id] = i }
+    else if (name === 'level' && [1, 2, 3, 4].includes(Number(text))) p.level = Number(text)
+    else if (name === 'recent') p.recent = (text ?? '').split(' ').filter(Boolean)
+  }
+  return any ? p : null
+}
+export function loadProgress(store: Store): Progress { try { return stored(store) ?? emptyProgress() } catch { return emptyProgress() } }
+/** Writes a whole progress in one piece: for starting over. */
 export function saveProgress(p: Progress, store: Store): boolean {
   try { store.setItem(KEY, JSON.stringify(p)); return true } catch { return false }
 }
+/** Everything from the beginning. A tab that is still open cannot bring the old progress back. */
+export function startOver(store: Store, now = Date.now()): boolean {
+  let since = now
+  try { since = Math.max(now, (readProgress(store.getItem(KEY))?.since ?? 0) + 1) } catch { /* it is replaced anyway */ }
+  if (!saveProgress(emptyProgress(since), store)) return false
+  try { for (const k of keysOf(store)) if (Number(k.slice(PARTS.length).split(':')[0]) < since) store.removeItem(k) } catch { /* leftovers are never read */ }
+  return true
+}
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 /** Keeps one open game and the stored progress together when the game is open twice. */
 export class Keeper {
-  private base: string
-  constructor(readonly mine: Progress, private store: Store) { this.base = JSON.stringify(mine) }
+  /** what was in the store when it was last read or written; whatever differs from it was learned here */
+  private base: Progress
+  constructor(readonly mine: Progress, private store: Store) { this.base = copy(mine) }
   /** Takes in what another tab stored. False: that tab started over, and what is here is no longer valid. */
-  sync(): boolean {
-    const theirs = this.stored(); if (!theirs) return true
-    const { mine } = this; if (theirs.since !== mine.since) return false
-    const base = JSON.parse(this.base) as Progress, same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  sync(): boolean { try { return this.take(stored(this.store)) } catch { return true } }
+  private take(theirs: Progress | null): boolean {
+    const { mine, base } = this; if (!theirs) return true
+    if (theirs.since !== mine.since) return false
     for (const k of ['done', 'more'] as const) for (const x of theirs[k]) if (!mine[k].includes(x)) mine[k].push(x)
-    for (const [id, i] of Object.entries(theirs.items)) if (!mine.items[id] || same(mine.items[id], base.items[id])) mine.items[id] = i
+    for (const [id, i] of Object.entries(theirs.items)) {
+      const here = mine.items[id]
+      if (!here || same(here, base.items[id])) mine.items[id] = i
+      else if (!same(i, base.items[id]) && i.days < here.days) mine.items[id] = i // practised in both tabs: a mistake is not forgotten
+    }
     if (mine.level === base.level) mine.level = theirs.level
     if (same(mine.recent, base.recent)) mine.recent = theirs.recent
-    this.base = JSON.stringify(mine); return true
+    this.base = copy(theirs); return true
   }
-  /** 'old' means nothing was written, because a parent started over in another tab. */
-  save(): 'ok' | 'failed' | 'old' { if (!this.sync()) return 'old'; if (!saveProgress(this.mine, this.store)) return 'failed'; this.base = JSON.stringify(this.mine); return 'ok' }
-  private stored(): Progress | null { try { return readProgress(this.store.getItem(KEY)) } catch { return null } }
+  /** Writes only what is not in the store yet. 'old' means nothing was written, because a parent started over in another tab. */
+  save(): 'ok' | 'failed' | 'old' {
+    try {
+      const now = stored(this.store); if (!this.take(now)) return 'old'
+      const { mine, store } = this, at = `${PARTS}${mine.since}:`, had = now ?? emptyProgress()
+      for (const x of mine.more) if (!had.more.includes(x)) store.setItem(`${at}m:${x}`, '1')
+      for (const x of mine.done) if (!had.done.includes(x)) store.setItem(`${at}d:${x}`, '1')
+      for (const [id, i] of Object.entries(mine.items)) if (!same(i, had.items[id])) store.setItem(`${at}i:${id}`, JSON.stringify(i))
+      if (mine.level !== had.level) store.setItem(`${at}level`, String(mine.level))
+      if (!same(mine.recent, had.recent)) store.setItem(`${at}recent`, mine.recent.join(' '))
+      this.base = copy(mine); return 'ok'
+    } catch { return 'failed' } // what was learned stays here and is written the next time
+  }
 }

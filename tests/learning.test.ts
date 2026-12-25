@@ -54,24 +54,27 @@ describe('choices', () => {
   it('contrasts a look-alike once both are solid', () => {
     expect(pickChoices({ target: 'ה', known: all, count: 3, kind: 'shape', solid: ['ה', 'ח'], rng: seeded(3) })).toContain('ח')
   })
-  it('works when only one letter is known', () => {
-    expect(pickChoices({ target: 'ב', known: ['ב'], count: 3, kind: 'sound', solid: [], rng: seeded(1) })).toEqual(['ב'])
+  it('always asks a real question, also when she knows only letters that sound or look like it', () => {
+    for (const l of LETTERS) for (const known of [[l.id], [l.id, ...l.soundsLike, ...l.looksLike, 'ץ']]) for (const count of [2, 3]) for (let s = 1; s < 9; s++) {
+      const c = pickChoices({ target: l.id, known, count, kind: 'sound', solid: [], rng: seeded(s) }); expect(c, l.id).toHaveLength(count); expect(c).toContain(l.id)
+      for (const x of c) if (x !== l.id) { expect(l.soundsLike).not.toContain(x); expect(l.looksLike).not.toContain(x) }
+    }
   })
 })
 
 describe('store', () => {
-  const mem = (v: string | null) => ({ getItem: () => v, setItem: () => {} })
+  const mem = (v: string | null) => ({ getItem: () => v, setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 })
   it('starts fresh on missing, corrupt or wrong-shaped data', () => {
     for (const v of [null, '{bad', '[]', '7', '{"v":1,"items":3}']) expect(loadProgress(mem(v))).toEqual(emptyProgress())
   })
   it('survives blocked storage', () => {
-    const blocked = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') } }
+    const blocked = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => {}, key: () => null, length: 0 }
     expect(loadProgress(blocked)).toEqual(emptyProgress())
     expect(saveProgress(emptyProgress(), blocked)).toBe(false)
   })
   it('round-trips', () => {
     let v: string | null = null
-    const s = { getItem: () => v, setItem: (_: string, x: string) => { v = x } }
+    const s = { getItem: () => v, setItem: (_: string, x: string) => { v = x }, removeItem: () => {}, key: () => null, length: 0 }
     const p = { ...emptyProgress(), done: ['ב'], more: ['2ב'], items: { aba: answer(newItem('aba'), true, '2026-12-25') } }
     expect(saveProgress(p, s)).toBe(true); expect(loadProgress(s)).toEqual(p)
   })

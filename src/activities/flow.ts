@@ -10,8 +10,8 @@ import { bounce, craft, ease, Left, type World } from './craft'
 import { makeLetter, makeThing } from '../world/things'
 import { LEVELS, levelKey } from '../learning/levels'
 import type { Step } from '../ui/screen'
-import { FINALS, huntRound, KEYS, newUnits, pieceSound, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
-import { clusters, units } from '../learning/hebrew'
+import { FINALS, huntRound, KEYS, meetings, pieceSound, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
+import { clusters, strip } from '../learning/hebrew'
 import { SCENES } from './stories'
 
 export interface Lesson { place: Place; world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; coloured(): void; /** 1 to 3; level 4 is the handwriting lesson */ level: number }
@@ -27,7 +27,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   const level = l.level, steps: Step[] = level === 3 && progress.done.includes(id) ? ['trace', 'hunt', 'build'] : ['story', 'trace', 'hunt', 'build']
   const { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
   /** Letters she mixed up in this lesson. A mistake counts at once; knowing the letter counts only when the whole lesson went well. */
-  const slips = new Set<string>(), slip = (x: string) => { if (!slips.has(x)) { slips.add(x); learn(x, false) } }
+  const slips = new Set<string>(); let words = true; const slip = (x: string) => { if (!slips.has(x)) { slips.add(x); learn(x, false) } }
   /** The story's object floats up and turns into the letter. */
   const morph = async (o: THREE.Object3D, hide = true) => {
     const from = o.position.clone(), size = o.scale.x, up = new THREE.Vector3(sx, 3.75, sz - 0.5), letter = makeLetter(id, place.tint)
@@ -126,11 +126,12 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     }
     canvas.removeEventListener('pointerdown', press); world.pose('cheer'); await say([praise()]); group.removeFromParent()
   }
-  /** A letter in the coming word that she has not met yet is shown and heard first. */
-  async function introduce(text: string) {
-    for (const u of newUnits(text, known, progress.more)) {
-      const piece = clusters(text).find(c => units(c)[0] === u), s = piece && pieceSound(piece); if (!s) continue
-      screen.meet([{ text: piece }]); await say([{ id: s, text: piece }]); await wait(500); await say([{ id: s, text: piece }]); progress.more.push(`u${u}`); l.save()
+  /** A letter in the coming word that she has not met yet is shown and heard first. One that is silent there is shown inside the word. */
+  async function introduce(text: string, word: string) {
+    for (const { piece, at, keys } of meetings(text, known, progress.more)) {
+      const s = pieceSound(piece)
+      if (!s) { screen.inside(clusters(text), at); await say([`name_${KEYS[strip(piece)]}`, 'say_silent']); await wait(400); await say([word]); progress.more.push(...keys); l.save(); continue }
+      screen.meet([{ text: piece }]); await say([{ id: s, text: piece }]); await wait(500); await say([{ id: s, text: piece }]); progress.more.push(...keys); l.save()
     }
     screen.clear()
   }
@@ -148,14 +149,14 @@ export async function playPlace(l: Lesson): Promise<boolean> {
         await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); return voice.say([s], { signal }) }, wrong: x => { slip(q); void voice.say(['say_chose', soundOf(x), 'say_looking', hidden(s)], { signal }) } }); check()
       }
     }
-    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text); await buildWord(w, known, false, LEVELS[level - 1].extra) }
+    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text, `word_${w.id}`); words = await buildWord(w, known, false, LEVELS[level - 1].extra) && words }
     screen.clear()
   }
 
   try {
     world.gabiAt([sx - 1.1, sz + 1.5]); screen.tint(place.tint)
     if (steps.includes('story')) await story(); await write(); strike(); await hunt(); strike(); await read()
-    if (!slips.has(id)) learn(id, true)
+    if (!slips.has(id) && words) learn(id, true)
     const fresh = !progress.done.includes(id)
     if (fresh) progress.done.push(id)
     if (!progress.more.includes(levelKey(level, id))) progress.more.push(levelKey(level, id)); l.save()

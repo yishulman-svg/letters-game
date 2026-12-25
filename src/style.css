@@ -48,9 +48,13 @@ h1.gone { opacity: 0 }
 .stops.vowels { grid-template-columns: repeat(5, 1fr) } .stops.vowels .stop { line-height: 1.5; padding-bottom: 8% } .stops.script .stop { font-size: clamp(32px, 8vmin, 58px) !important }
 .card.meet { flex-direction: row; gap: 3vmin; width: max-content; max-width: 95vw; height: min(calc(100dvh - 190px), 340px); inset: 84px 0 auto; padding: 10px 34px }
 .figure { position: relative; font-size: clamp(110px, 32vmin, 200px); line-height: 1.5; color: var(--tint); animation: pop .7s } .figure b { font-weight: 700 } .figure .bare { position: absolute; inset: 0; color: #2b2140 } .figure.next { font-size: clamp(80px, 22vmin, 140px); align-self: center } .figure.ktav { margin: 0 .5em 0 .1em } .figure.ktav b { font-weight: 400 }
+.card.meet.trio { gap: 4vmin; padding: 10px clamp(8px, 3vmin, 34px) } .card.meet.trio .figure { font-size: min(clamp(56px, 32vmin, 200px), 23vw) }
 .card.meet.small .figure { font-size: clamp(76px, 20vmin, 130px) }
 .model { background: none; padding: 0; font-size: clamp(34px, 9vmin, 60px); font-weight: 700; line-height: 1.3; color: var(--tint) } .card.ktav { gap: clamp(8px, 2.4vmin, 20px) }
 .card.word { gap: 0 } .card.word strong + strong { font-size: clamp(50px, 12vmin, 90px); line-height: 1.1; padding-bottom: 12px }
+.card.inside strong { color: #b9adcf } .card.inside .here { color: var(--tint) }
+.card.wait { gap: 22px; width: min(88vw, 440px); height: max-content; padding: 34px 24px } .card.wait p { font-size: clamp(22px, 5vmin, 30px); line-height: 1.6; text-align: center; margin: 0; background: none } .card.wait .play { padding: 10px 28px }
+.coming { width: 54px; height: 54px; border-radius: 50%; border: 7px solid #ddd3ea; border-top-color: #7c4dff; animation: round 1s linear infinite } .coming[hidden], .wait .play[hidden] { display: none } @keyframes round { to { transform: rotate(1turn) } } @media (prefers-reduced-motion: reduce) { .coming { animation-duration: 4s } }
 /* levels, games and the parents' page */
 .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(5px, 1.4vmin, 10px); width: 100% }
 .level { display: grid; place-items: center; min-height: 56px; border-radius: 18px; background: #f1ecf8; color: #6d6284 !important; font-size: clamp(14px, 2.6vmin, 19px) !important; font-weight: 500 !important; line-height: 1.45; padding: 4px 3px }

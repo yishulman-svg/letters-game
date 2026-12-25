@@ -82,9 +82,11 @@ export function candleRounds(known: string[], rng: Rng = Math.random): { target:
   })
 }
 
+/** Recognising a letter in a game is remembered apart from its lesson. */
+export const inGame = (letter: string) => `game_${letter}`
 /** Plays one game to its end. Nothing is timed, and nothing is lost by a wrong answer. */
 export async function playGame(l: Setting, game: Game): Promise<boolean> {
-  const { screen, voice, signal, world, progress } = l, { check, say, wait, learn, strike, today } = craft(l)
+  const { screen, voice, signal, world, progress } = l, { check, say, wait, attempt, strike, today } = craft(l)
   const solid = ALL.filter(x => progress.items[x] && isMastered(progress.items[x]))
   try {
     world.pose('idle'); screen.activity('hunt', ONE); screen.tint('#7c4dff')
@@ -92,11 +94,11 @@ export async function playGame(l: Setting, game: Game): Promise<boolean> {
       const pic = envelopesPicture(), count = () => { const ws = ALL_WORDS.filter(w => progress.items[`word_${w.id}`]), m = ws.filter(w => isMastered(progress.items[`word_${w.id}`])).length; pic.count(ws.length - m, m) }
       count(); let intro = ['game_envelopes']
       for (const w of envelopeRound(progress.items, today)) {
-        const line = `word_${w.id}`, options = wordChoices(w), was = !!progress.items[line] && isMastered(progress.items[line]); let clean = true
+        const line = `word_${w.id}`, options = wordChoices(w), was = !!progress.items[line] && isMastered(progress.items[line]), go = attempt(line)
         void voice.say([...intro, asked(line)], { signal }); intro = []
         await screen.choose(options.map(o => o.text), w.text, '', signal, {
-          right: tile => { voice.chime(2); learn(line, clean); const now = isMastered(progress.items[line]); pic.post(tile, now); setTimeout(count, 700); return voice.say(now && !was ? [line, 'say_mastered'] : [line], { signal }) },
-          wrong: x => { clean = false; void voice.say([`word_${options.find(o => o.text === x)!.id}`, 'say_again', asked(line)], { signal }) },
+          right: tile => { voice.chime(2); go.pass(); const now = isMastered(progress.items[line]); pic.post(tile, now); setTimeout(count, 700); return voice.say(now && !was ? [line, 'say_mastered'] : [line], { signal }) },
+          wrong: x => { go.miss(); void voice.say([`word_${options.find(o => o.text === x)!.id}`, 'say_again', asked(line)], { signal }) },
         }, { scene: pic.element, tiles: 'words' }); check()
       }
       await wait(600)
@@ -104,23 +106,23 @@ export async function playGame(l: Setting, game: Game): Promise<boolean> {
       const letters = bingoBoard(progress.done, solid), cells = [...letters.slice(0, 4), '', ...letters.slice(4)], marked = new Set([4]), board = screen.board(cells.map(c => c && sylText(c)), signal)
       let intro = ['game_bingo'], won: number[] | null = null
       while (!won) {
-        const left = cells.map((_, i) => i).filter(i => !marked.has(i)), i = left[Math.floor(Math.random() * left.length)], syl = soundOf(cells[i]); let clean = true
+        const left = cells.map((_, i) => i).filter(i => !marked.has(i)), i = left[Math.floor(Math.random() * left.length)], syl = soundOf(cells[i]), go = attempt(inGame(cells[i]))
         void voice.say([...intro, asked(syl)], { signal }); intro = ['say_looking'] // so the ear button repeats this sound
         for (;;) {
           const tap = await board.tap(); check()
           if (tap === i) break
           if (marked.has(tap)) continue
-          clean = false; board.shake(tap); void voice.say(['say_chose', soundOf(cells[tap]), 'say_looking', asked(syl)], { signal })
+          go.miss(); board.shake(tap); void voice.say(['say_chose', soundOf(cells[tap]), 'say_looking', asked(syl)], { signal })
         }
-        marked.add(i); board.mark(i); voice.chime(marked.size - 2); learn(cells[i], clean); await say([syl]); won = wonLine(marked)
+        marked.add(i); board.mark(i); voice.chime(marked.size - 2); go.pass(); await say([syl]); won = wonLine(marked)
       }
       board.win(won); voice.chime(5); world.pose('cheer'); await say(['bingo_win']); await wait(700)
     } else if (game === 'bridge') {
       const rounds = bridgeRounds(progress.done), pic = bridgePicture(rounds.length); let intro = ['game_bridge']
       for (const [n, r] of rounds.entries()) {
-        let clean = true; const ask = ['say_find_letter', asked(nameOf(r.target))]; void voice.say([...intro, ...ask], { signal }); intro = []
-        await screen.choose(r.pair, r.target, '', signal, { right: () => { voice.chime(n); pic.step(n + 1); return voice.say([nameOf(r.target)], { signal }) }, wrong: x => { clean = false; void voice.say([nameOf(x), ...ask], { signal }) } }, { scene: pic.element }); check()
-        if (r.alike) learn(`pair_${PAIRS.find(p => p.includes(r.target) && r.pair.every(x => p.includes(x)))!.join('')}`, clean); else learn(r.target, clean)
+        const go = attempt(r.alike ? `pair_${PAIRS.find(p => p.includes(r.target) && r.pair.every(x => p.includes(x)))!.join('')}` : inGame(r.target)), ask = ['say_find_letter', asked(nameOf(r.target))]; void voice.say([...intro, ...ask], { signal }); intro = []
+        await screen.choose(r.pair, r.target, '', signal, { right: () => { voice.chime(n); pic.step(n + 1); return voice.say([nameOf(r.target)], { signal }) }, wrong: x => { go.miss(); void voice.say([nameOf(x), ...ask], { signal }) } }, { scene: pic.element }); check()
+        go.pass()
       }
       await say(['bridge_win'])
     } else {

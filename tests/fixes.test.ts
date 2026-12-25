@@ -2,19 +2,23 @@ import { describe, expect, it, vi } from 'vitest'
 import { asked, fileFor, Voice, type Line } from '../src/audio/voice'
 import { bridgeRounds, envelopeRound } from '../src/activities/games'
 import { vowelRounds } from '../src/activities/extra'
-import { newUnits, pieceSound, rankWords, wordsToBuild } from '../src/activities/plan'
-import { MARKS, wear, soundOfWear } from '../src/content/vowels'
+import { meetings, newUnits, pieceSound, rankWords, wordsToBuild } from '../src/activities/plan'
+import { MARKS, VOWEL_WORDS, wear, soundOfWear } from '../src/content/vowels'
 import { WORDS } from '../src/content/words'
 import { ORDER } from '../src/content/order'
 import { LETTERS } from '../src/content/letters'
 import { units } from '../src/learning/hebrew'
 import { answer, isMastered, newItem, type Item } from '../src/learning/mastery'
 import { levelKey, starsOf } from '../src/learning/levels'
-import { emptyProgress, Keeper, KEY, loadProgress, readProgress } from '../src/learning/store'
+import { emptyProgress, Keeper, KEY, loadProgress, startOver } from '../src/learning/store'
 import { leadTo, PLACES } from '../src/world/map'
 
 const seeded = (n: number) => () => (n = (n * 16807) % 2147483647) / 2147483647
-const shelf = (text: string | null = null) => { let v = text; return { getItem: () => v, setItem: (_: string, x: string) => { v = x }, get value() { return v } } }
+/** Storage as the browser gives it. `broken` makes the next writes fail. */
+const shelf = (text: string | null = null) => {
+  const m = new Map<string, string>(text === null ? [] : [[KEY, text]]), s = { broken: false, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, x: string) => { if (s.broken) throw new Error('full'); m.set(k, x) }, removeItem: (k: string) => { m.delete(k) }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size } }
+  return s
+}
 
 describe('captions', () => {
   /** What stands on the screen while lines are spoken. */
@@ -57,6 +61,16 @@ describe('choosing what to practise', () => {
     expect(newUnits('בָּא', ['ב'])).toEqual(['א']); expect(newUnits('בָּא', ['ב'], ['uא'])).toEqual([]); expect(newUnits('צָב', ['ב', 'צ', 'י'])).toEqual(['ב\u05BF']); expect(newUnits('בָּא', ['ב', 'א'])).toEqual([])
     for (const level of [1, 2]) ORDER.forEach((id, i) => { for (const w of wordsToBuild(ORDER.slice(0, i), id, { items: {}, today: '2026-12-25', rng: seeded(7) }, level)) for (const u of newUnits(w.text, ORDER.slice(0, i + 1))) expect(units(w.text)).toContain(u) })
   })
+  it('a silent letter is shown inside its word, once, and is not taken for a letter she has heard', () => {
+    const show = (t: string, known: string[], met: string[] = []) => meetings(t, known, met).map(x => x.keys.join('+') + x.at)
+    expect(show('בָּא', ['ב'])).toEqual(['sא1']); expect(show('בָּאָה', ['ב'])).toEqual(['uא1', 'sה2']); expect(show('בָּאָה', ['ב', 'א', 'ה'])).toEqual(['sה2']); expect(show('בָּאָה', ['ב', 'א', 'ה'], ['sה'])).toEqual([])
+    expect(show('בָּאָה', ['ב'], ['sא', 'sה'])).toEqual(['uא1']); expect(show('סִיר', ['ר'])).toEqual(['uס+uי0'])
+    for (const w of [...WORDS, ...VOWEL_WORDS]) {
+      const all = meetings(w.text, []), keys = all.flatMap(x => x.keys); expect(new Set(keys).size).toBe(keys.length)
+      for (const u of units(w.text)) expect(keys.some(k => k.slice(1) === u), `${u} in ${w.text}`).toBe(true)
+      for (const k of keys) if (k[0] === 's') expect('אהע').toContain(k[1])
+    }
+  })
   it('a lesson about hard ב, כ or פ starts with words that have it', () => { for (const l of ['ב', 'כ', 'פ']) for (let s = 1; s < 30; s++) { const [w] = wordsToBuild(l === 'ב' ? [] : ['ב', 'א', 'ל', 'ה', 'ר', 'מ', 'ד'], l, { items: {}, today: '2026-12-25', rng: seeded(s) }, 1); expect(units(w.text).includes(l) || /[ךף]/.test(w.text), w.text).toBe(true) } })
   it('Gabi leads through every level', () => {
     const all = PLACES.map(p => p.id); expect(leadTo([], () => false)?.id).toBe(all[0]); expect(leadTo(all, () => false)?.id).toBe(all[0]); expect(leadTo(all, id => id === all[0])?.id).toBe(all[1]); expect(leadTo(all, () => true)).toBeUndefined()
@@ -73,11 +87,30 @@ describe('saved progress', () => {
     const s = shelf(), a = new Keeper(loadProgress(s), s), b = new Keeper(loadProgress(s), s)
     a.mine.done.push('ב'); a.mine.more.push('1ב'); a.mine.items.ב = answer(newItem('ב'), true, '2026-12-25'); expect(a.save()).toBe('ok')
     b.mine.done.push('א'); b.mine.more.push('1א'); b.mine.items.א = answer(newItem('א'), false, '2026-12-25'); expect(b.save()).toBe('ok')
-    const p = readProgress(s.value)!; expect(p.done.sort()).toEqual(['א', 'ב']); expect(p.items.ב.days).toBe(1); expect(p.items.א.days).toBe(0); expect(p.more.sort()).toEqual(['1א', '1ב'])
+    const p = loadProgress(s); expect(p.done.sort()).toEqual(['א', 'ב']); expect(p.items.ב.days).toBe(1); expect(p.items.א.days).toBe(0); expect(p.more.sort()).toEqual(['1א', '1ב'])
   })
   it('starting over in one tab cannot be undone by another', () => {
     const s = shelf(JSON.stringify({ ...emptyProgress(), done: ['ב'], more: ['1ב'] })), other = new Keeper(loadProgress(s), s)
-    s.setItem(KEY, JSON.stringify(emptyProgress(123))); other.mine.level = 3; expect(other.save()).toBe('old'); expect(readProgress(s.value)!.done).toEqual([])
+    expect(startOver(s)).toBe(true); other.mine.level = 3; expect(other.save()).toBe('old'); expect(loadProgress(s).done).toEqual([])
   })
-  it('says when nothing could be stored', () => { const full = { getItem: () => null, setItem: () => { throw new Error('full') } }; expect(new Keeper(emptyProgress(), full).save()).toBe('failed') })
+  it('two saves in the same instant: neither tab saw the other, and both letters stay', () => {
+    const s = shelf(), a = new Keeper(emptyProgress(), s), late = new Proxy(s, { get: (o, k) => k === 'length' ? 0 : k === 'getItem' ? () => null : Reflect.get(o, k) }), b = new Keeper(emptyProgress(), late)
+    a.mine.done.push('ב'); a.mine.level = 2; b.mine.done.push('א'); a.save(); expect(b.save()).toBe('ok'); expect(loadProgress(s).done.sort()).toEqual(['א', 'ב']); expect(loadProgress(s).level).toBe(2)
+  })
+  it('a save by a tab that has not noticed the new start changes nothing', () => {
+    const s = shelf(), old = new Keeper(emptyProgress(), new Proxy(s, { get: (o, k) => k === 'length' ? 0 : k === 'getItem' ? () => null : Reflect.get(o, k) }))
+    startOver(s); old.mine.done.push('ה'); old.save(); expect(loadProgress(s).done).toEqual([]); expect(loadProgress(s).since).toBeGreaterThan(0)
+    const again = new Keeper(loadProgress(s), s); again.mine.done.push('ל'); expect(again.save()).toBe('ok'); expect(loadProgress(s).done).toEqual(['ל']); startOver(s); expect(s.length).toBe(1)
+  })
+  it('a write that failed is made up for the next time', () => {
+    const s = shelf(), k = new Keeper(emptyProgress(), s); k.mine.items.ב = answer(newItem('ב'), true, '2026-12-25'); k.save()
+    k.mine.items.ב = answer(k.mine.items.ב, true, '2026-12-26'); s.broken = true; expect(k.save()).toBe('failed'); expect(k.sync()).toBe(true); s.broken = false; expect(k.save()).toBe('ok')
+    expect(k.mine.items.ב.days).toBe(2); expect(loadProgress(s).items.ב.days).toBe(2)
+  })
+  it('a mistake in one tab is not hidden by a success in the other', () => {
+    const s = shelf(), first = new Keeper(emptyProgress(), s); first.mine.items.ב = answer(newItem('ב'), true, '2026-12-24'); first.save()
+    const a = new Keeper(loadProgress(s), s), b = new Keeper(loadProgress(s), s); a.mine.items.ב = answer(a.mine.items.ב, false, '2026-12-25'); a.save(); b.mine.items.ב = answer(b.mine.items.ב, true, '2026-12-25'); b.save(); expect(loadProgress(s).items.ב.days).toBe(0)
+  })
+  it('what was known only from games is kept apart from lessons', () => { const s = shelf(JSON.stringify({ ...emptyProgress(), items: { ת: { id: 'ת', days: 2, last: '2026-12-24', due: '2026-12-26' } } })); expect(loadProgress(s).items.ת).toBeUndefined(); expect(loadProgress(s).items.game_ת.days).toBe(2) })
+  it('says when nothing could be stored', () => { const full = shelf(); full.broken = true; const k = new Keeper(emptyProgress(), full); k.mine.done.push('ב'); expect(k.save()).toBe('failed') })
 })

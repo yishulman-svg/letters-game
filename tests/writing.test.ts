@@ -53,6 +53,10 @@ for (const w of ways) { expect(write(new Tracer(id), w.map(smooth))).toBe(true);
     s.slice(r - 2).forEach(p => t.move(p)); expect(t.done).toBe(false); expect(t.lift()).toBe('done'); expect(t.done).toBe(true)
     const h = new Tracer('ה', false); lines('ה')[0].forEach(p => h.move(p)); expect(h.lift()).toBe('done'); lines('ח')[1].forEach(p => h.move(p)); expect(h.lift()).toBe('miss'); expect(h.stroke).toBe(1)
   })
+  it('while a line is added the finished letter stays, and only lifting decides', () => {
+    const t = new Tracer('ר', false); write(t, lines('ר')); t.move([29, 48]); t.move([29, 65]); expect(t.done).toBe(true); expect(t.stroke).toBe(t.strokes.length); expect(t.lift()).toBe('miss'); expect(t.done).toBe(false); expect(t.strokes[t.stroke]).toBeDefined()
+  })
+  it('the way that was finished is the one shown', () => { const t = new Tracer('פ'); write(t, [lines('פ')[0], ...ALSO.פ[0].map(smooth)]); expect(t.done).toBe(true); expect(t.stroke).toBe(t.strokes.length) })
   it('one line too many starts the letter again', () => { const t = new Tracer('ר'); expect(write(t, lines('ר'))).toBe(true); lines('ה')[1].forEach(p => t.move(p)); expect(t.lift()).toBe('miss'); expect(t.done).toBe(false); expect(write(t, lines('ר'))).toBe(true) })
   it('every print letter has a model', () => expect(Object.keys(STROKES).sort()).toEqual([...ALPHABET].sort()))
 })

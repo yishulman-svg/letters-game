@@ -40,8 +40,12 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     ticks.push(tick); world.ticks.add(tick); signal.addEventListener('abort', () => done(), { once: true })
   })
   const learn = (item: string, ok: boolean) => { progress.items[item] = answer(progress.items[item] ?? newItem(item), ok, today); save() }
+  /** One question or one word: the first mistake counts at once, also if she leaves right after it. Success counts only without one. */
+  const attempt = (item: string) => { let clean = true; return { get clean() { return clean }, miss() { if (clean) { clean = false; learn(item, false) } }, pass() { if (clean) learn(item, true); return clean } } }
+  /** Waits, but not after she left: an answer that comes late changes nothing. */
+  const until = <T>(p: Promise<T>) => new Promise<T>((ok, no) => { if (signal.aborted) return no(new Left()); signal.addEventListener('abort', () => no(new Left()), { once: true }); p.then(ok, no) })
   const person = async (name: string, x: number, z: number, from = 0) => {
-    const a = await world.load(name); check()
+    const a = await until(world.load(name)); check()
     add(a.object); every(dt => a.update(dt)); a.object.position.set(sx + x + from, 0, sz + z); a.object.rotation.set(0, 0, 0); a.object.visible = true
     if (from) { a.act('walk'); a.object.rotation.y = from > 0 ? -Math.PI / 2 : Math.PI / 2; void move(Math.abs(from) * 750, k => { a.object.position.x = sx + x + from * (1 - k) }).then(() => { a.object.rotation.y = 0; a.act('idle') }) } else a.act('idle')
     return a
@@ -59,20 +63,21 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   }
   const strike = () => { for (const p of props.splice(0)) { p.removeFromParent(); scrap(p) } for (const f of ticks.splice(0)) world.ticks.delete(f) }
 
-  /** Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
-  async function buildWord(w: Word, known: string[], script = false, extra = 1) {
-    const line = `word_${w.id}`, pieces = script ? [...strip(w.text)] : clusters(w.text); let clean = true
+  /** Says whether it was built without a mistake.
+   *  Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
+  async function buildWord(w: Word, known: string[], script = false, extra = 1): Promise<boolean> {
+    const line = `word_${w.id}`, pieces = script ? [...strip(w.text)] : clusters(w.text), go = attempt(script ? `script_${w.id}` : line)
     progress.recent = [...progress.recent.filter(x => x !== w.id), w.id].slice(-12); save()
     void voice.say([script ? 'say_script_word' : 'say_build', line], { signal })
     await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known, Math.random, extra), signal, {
       right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([{ id: s, text: pieces[i] }], { signal }); else { voice.hush(); voice.chime(i) } },
-      wrong: () => { clean = false; void voice.say(['say_again', line], { signal }) },
+      wrong: () => { go.miss(); void voice.say(['say_again', line], { signal }) },
     }, script ? w.text : undefined); check()
     if (!script) for (let i = 0; i < pieces.length; i++) { screen.light(i); const s = pieceSound(pieces[i]); if (s) await say([{ id: s, text: pieces[i] }]); else await wait(350) }
-    screen.light(-1); await say([line]); learn(script ? `script_${w.id}` : line, clean)
-    await alive(w.id, w.text, script); await say([line, 'yes_1'])
+    screen.light(-1); await say([line]); go.pass()
+    await alive(w.id, w.text, script); await say([line, 'yes_1']); return go.clean
   }
-  return { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today }
+  return { add, every, check, wait, say, move, learn, attempt, person, thing, strike, buildWord, props, today }
 }
 /** Frees the memory of shapes made for one lesson only. People are kept and used again. */
 export function scrap(o: THREE.Object3D) {

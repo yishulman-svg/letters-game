@@ -13,6 +13,7 @@ export function itemName(id: string): string {
   if (id.startsWith('word_')) return plainWord(id.slice(5))
   if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
   if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
+  if (id.startsWith('game_')) return `${letterName(id.slice(5))} (במשחקים)`
   if (id.startsWith('m_')) return MARKS.find(m => m.id === id.slice(2))?.name ?? id
   if (/^k.$/.test(id)) return `${letterName(id[1])} (בכתב)`
   return `האות ${letterName(id)}`
@@ -37,7 +38,8 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, k
   const list = (title: string, ids: string[], none: string) => { const c = node('section', '', page); node('h3', title, c); node('p', ids.length ? ids.slice(0, 24).map(itemName).join(' · ') + (ids.length > 24 ? ` ועוד ${ids.length - 24}` : '') : none, c) }
   list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
   list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')
-  list(`שולטת (${s.mastered.length})`, s.mastered.map(i => i.id), 'פריט עובר לכאן אחרי תשובה נכונה בשני ימים שונים.')
+  list(`שולטת (${s.mastered.length})`, s.mastered.map(i => i.id), 'פריט עובר לכאן אחרי הצלחה בלי טעויות בשני ימים שונים.')
+  node('p', '״האות ב״ פירושה שיעור שלם של האות, כולל בניית המילים, בלי טעויות. ״ב (במשחקים)״ פירושה זיהוי האות בבינגו או בגשר, והוא נספר בנפרד.', page.lastElementChild!, 'small')
   if (p.more.length) list('ניקוד וכתב', p.more.filter(x => /^(m_|k)/.test(x)), 'עוד לא התחילה.')
 
   const sound = node('section', '', page); node('h3', 'קול', sound)

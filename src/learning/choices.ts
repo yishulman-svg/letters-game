@@ -16,10 +16,10 @@ export function pickChoices({ target, known, count, kind, solid, rng = Math.rand
   const by = new Map(LETTERS.map(l => [l.id, l]))
   const t = by.get(target)!
   const bothSolid = (x: string) => solid.includes(target) && solid.includes(x)
-  const pool = shuffle(known.filter(x => x !== target && by.has(x) && (!t.looksLike.includes(x) || bothSolid(x))), rng)
-  pool.sort((a, b) => Number(t.looksLike.includes(b)) - Number(t.looksLike.includes(a)))
+  // Letters she knows come first. When too few of them are fair, others join in, so there is always something to choose from.
+  const fair = (from: string[]) => shuffle(from.filter(x => x !== target && by.has(x) && (!t.looksLike.includes(x) || bothSolid(x))), rng).sort((a, b) => Number(t.looksLike.includes(b)) - Number(t.looksLike.includes(a)))
   const out = [target]
-  for (const x of pool) {
+  for (const x of [...fair(known), ...fair(LETTERS.map(l => l.id).filter(x => !known.includes(x)))]) {
     if (out.length >= count) break
     if (kind === 'sound' && out.some(o => by.get(o)!.soundsLike.includes(x))) continue
     out.push(x)

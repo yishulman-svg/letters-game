@@ -109,6 +109,12 @@ export class Screen {
     b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = b.onblur = stop
     b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() } }; b.onkeyup = stop; b.oncontextmenu = e => e.preventDefault()
   }
+  /** A place that is still on its way. The answer shows either that it is coming, or that it can be tried again. */
+  waiting(again: () => void): (coming: boolean) => void {
+    const c = this.page('wait'), say = el('p', '', c), turn = el('span', 'coming', c), b = button('play', 'לנסות שוב', '<b>לְנַסּוֹת שׁוּב</b>', c)
+    say.setAttribute('role', 'status'); b.onclick = again
+    return coming => { say.textContent = coming ? 'הַמָּקוֹם הַזֶּה כְּבָר מַגִּיעַ. עוֹד רֶגַע…' : 'הַמָּקוֹם לֹא הִגִּיעַ. אוּלַי אֵין אִינְטֶרְנֶט?'; turn.hidden = !coming; b.hidden = coming }
+  }
   /** An empty page inside the chooser's frame. */
   page(cls: string): HTMLElement { const c = this.open(cls); this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור'); return c }
   /** Nine squares; the middle one is a gift and already marked. */
@@ -171,6 +177,7 @@ export class Screen {
     return new Promise(done => {
       const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done() }
       const at = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6] }
+      const praise = () => { cv.classList.add('won'); onStroke(t.strokes.length); end = window.setTimeout(finish, 600) }
       const go = (e: PointerEvent) => { for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }
       const up = (cancel: boolean) => {
         if (!finger) return
@@ -178,10 +185,9 @@ export class Screen {
         if (r === 'part') parts.push(mine)
         else if (r === 'done') { parts = []; misses = 0; if (!t.done) onStroke(t.stroke) }
         else if (r === 'miss') { gone = { lines: t.reached ? [mine] : [...parts, mine], at: performance.now() }; if (!t.reached) parts = []; if (++misses % 2 === 0) onStuck(); if (misses > 2) help = true } // the arrows come back
-        cv.classList.toggle('won', t.done)
-        if (t.done) { if (r === 'done') onStroke(t.strokes.length); end = window.setTimeout(finish, 900) } // time to add a line, if she thinks one is missing
+        if (t.done) end = window.setTimeout(praise, 700) // time to add a line, if she thinks one is missing; only then is it right
       }
-      cv.onpointerdown = e => { if (!e.isPrimary) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); finger = true; drawn = []; go(e) }
+      cv.onpointerdown = e => { if (!e.isPrimary || cv.classList.contains('won')) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); finger = true; drawn = []; go(e) }
       cv.onpointermove = e => { if (finger && e.isPrimary) go(e) }
       cv.onpointerup = e => { if (e.isPrimary) up(false) }; cv.onpointercancel = e => { if (e.isPrimary) up(true) }
       signal.addEventListener('abort', finish); raf = requestAnimationFrame(draw)
@@ -228,9 +234,11 @@ export class Screen {
   }
   /** Meet something new: big figures side by side. With `bare`, only what was added to the letter is coloured. */
   meet(figures: { text: string; bare?: string; cls?: string }[]) {
-    const card = this.open('meet')
+    const card = this.open(figures.length > 2 ? 'meet trio' : 'meet')
     for (const f of figures) { const d = el('div', `figure ${f.cls ?? ''}`, card); el('b', '', d).textContent = f.text; if (f.bare) el('b', 'bare', d).textContent = f.bare }
   }
+  /** A whole word with one of its letters in colour. */
+  inside(pieces: string[], i: number) { const c = this.open('word inside'), s = el('strong', '', c); pieces.forEach((p, n) => { el('span', n === i ? 'here' : '', s).textContent = p }) }
   light(i: number) { [...this.card.querySelectorAll('.slot')].forEach((s, n) => s.classList.toggle('lit', n === i || i < 0)) }
   word(text: string, script = false) { const c = this.open('word'); el('strong', '', c).textContent = text; if (script) el('strong', 'ktav', c).textContent = strip(text) }
 }

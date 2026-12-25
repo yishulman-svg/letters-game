@@ -11,7 +11,7 @@ import { playGame, type Game } from './activities/games'
 import { Voice, type Settings } from './audio/voice'
 import { CAST } from './world/cast'
 import { giftsFor, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
-import { emptyProgress, Keeper, KEY, loadProgress, saveProgress } from './learning/store'
+import { emptyProgress, isProgressKey, Keeper, loadProgress, startOver } from './learning/store'
 import { ALEFBET } from './content/order'
 import { MARKS, wear } from './content/vowels'
 import { guide } from './ui/guide'
@@ -20,6 +20,7 @@ import { Screen, type Stop, type Tab } from './ui/screen'
 import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
 import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
+import { Later, within } from './world/fetching'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
 import { CORNER, isMeadow, KOTEL, leadTo, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
 import { makePin, makeSign } from './world/signs'
@@ -64,13 +65,15 @@ async function start() {
   gabi.object.position.set(1.5, 0, 0.5)
   scene.add(world.scene, her, gabi.object, lawns[0].mesh, ...leaves, ...signs)
   // The southern gardens come a moment later, so the game opens quickly.
-  const gardens = load('south').then(async south => {
+  // Everything is fetched before anything is added, so trying again never adds a thing twice.
+  const south = new Later(async () => {
+    const [south, more] = await within(60000, Promise.all([load('south'), Promise.all(PLACES.filter(p => p.stand[1] >= SOUTH).map(makeSign))]))
+    signs.push(...more); scene.add(...more)
     for (const part of south.scene.children) paint(part, { roof: ['tet', 'tav'].includes(part.name) })
     parts.push(...south.scene.children); scene.add(south.scene)
     for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); lawns.push({ to, mesh }); scene.add(mesh); await new Promise(r => setTimeout(r)) }
-    const more = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...more); scene.add(...more)
-    for (const p of PLACES.filter(p => p.stand[1] >= SOUTH)) { const s = await makeSign(p); signs.push(s); scene.add(s) }
-  })
+    const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); scene.add(...green)
+  }), gardens = south.get()
   const corner = makeCorner(); parts.push(corner.object); scene.add(corner.object)
   const lights = chanukahLights(new Date()), chanukiah = lights ? makeChanukiah(lights) : null
   if (chanukiah) { chanukiah.object.position.set(0.5, 3.9, -12); chanukiah.object.scale.setScalar(1.15); scene.add(chanukiah.object) }
@@ -165,7 +168,7 @@ async function start() {
 
   // ---- lessons
   const people = new Map<string, Promise<Actor>>()
-  const person = (name: string) => people.get(name) ?? people.set(name, load(CAST[name]?.from ?? name).then(g => {
+  const person = (name: string) => people.get(name) ?? people.set(name, within(30000, load(CAST[name]?.from ?? name)).then(g => {
     const dress = CAST[name]?.wear ?? {}
     g.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && dress[m.name]) m.color.set(dress[m.name]) })
     paint(g.scene, { cloth: true, animated: true }); g.scene.traverse(o => { o.frustumCulled = false })
@@ -178,7 +181,10 @@ async function start() {
   }
   const save = () => { const r = keeper?.save() ?? 'failed'; if (r === 'old') location.reload(); else kept = r === 'ok' }
   // The game is open in another tab as well: take in what was learned there, or start over if a parent chose that.
-  addEventListener('storage', e => { if (e.key !== KEY && e.key !== null) return; if (e.newValue === null || !keeper || lesson || travelling) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length) } })
+  // During a lesson or a journey it waits; the next step afterwards takes it in.
+  let news = false
+  addEventListener('storage', e => { if (e.key !== null && e.newValue !== null && isProgressKey(e.key)) news = true })
+  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length) } }
   /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
     const mine = lesson = new AbortController()
@@ -232,13 +238,13 @@ async function start() {
   const openParents = () => {
     voice.hush(); parentPage(screen.page('grown'), progress, sound, kept, {
       change: s => { sound = s; voice.settings(s); try { storage?.setItem(SOUND, JSON.stringify(s)) } catch { /* not kept */ } },
-      reset: () => { if (storage && !saveProgress(emptyProgress(Date.now()), storage)) return false; location.reload(); return true },
+      reset: () => { if (storage && !startOver(storage)) return false; location.reload(); return true },
     })
   }
   const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
   const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
-  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson && !travelling) void arrive(p) }
+  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) void arrive(p) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   let endGuide: (() => void) | null = null
@@ -251,6 +257,15 @@ async function start() {
     endGuide = () => { stop(); try { storage?.setItem(HELPED, '1') } catch { /* it opens again next time */ } done() }
   })
   screen.onHelp = () => { if (free()) void openGuide().then(() => { if (free()) void voice.say(['say_next']) }) }
+  /** The southern places are still on their way, or did not arrive: she sees that, can wait or try again, and can always leave. True when they are here. */
+  const isHere = (p: { stand: Point }) => p.stand[1] < SOUTH || south.state === 'ready'
+  const waitForSouth = () => new Promise<boolean>(done => {
+    choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false); voice.hush(); let open = true
+    const end = (ok: boolean) => { if (!open) return; open = false; done(ok) }
+    const show = screen.waiting(() => { show(true); void ask() }); show(true)
+    const ask = () => south.get().then(ok => { if (!open) return; if (ok) { end(true); closeMap() } else show(false) })
+    endGuide = () => end(false); void ask()
+  })
   const openMap = (tab: Tab, speak = true) => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
     const next = ahead(), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
@@ -260,7 +275,7 @@ async function start() {
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
     screen.letters(tab, stops, id => {
       closeMap()
-      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void travel(p).then(there => { if (there) wanted = p }) }
+      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((isHere(p) || await waitForSouth()) && await travel(p)) wanted = p })() }
       else if (id === 'corner') void travel(CORNER).then(there => { if (there) void voice.say(['say_corner']) })
       else if (tab === 'games') void play(id as Game); else void study(tab, id)
     }, t => openMap(t), {
@@ -295,6 +310,7 @@ async function start() {
   const SPEED = 3.3
   let shown = 0, gabiSpeed = 0
   function step(dt: number, t: number) {
+    if (news && !lesson && !travelling) catchUp()
     // her
     let vx = 0, vz = 0
     for (const k of keys) { vx += ARROWS[k][0]; vz += ARROWS[k][1] }
@@ -323,8 +339,9 @@ async function start() {
     const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
     const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
-    if (here && !choosing && resting && (here === wanted || (!done.includes(here.id) && here !== left))) void arrive(here)
-    screen.offer(here && resting && !lesson && !choosing ? here.id : null)
+    if (here && !choosing && resting && !isHere(here) && here !== left) { left = here; void waitForSouth().then(ok => { if (ok) left = undefined }) }
+    else if (here && !choosing && resting && isHere(here) && (here === wanted || (!done.includes(here.id) && here !== left))) void arrive(here)
+    screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
     const g = gabi.object.position, next = ahead()
@@ -415,7 +432,7 @@ async function start() {
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
-    camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, gardens, travel, renderInfo: renderer.info, screen, progress,
+    camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, gardens, south, people, travel, renderInfo: renderer.info, screen, progress,
     /** run the game forward without waiting for the screen */
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
   } })

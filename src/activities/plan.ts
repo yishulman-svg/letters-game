@@ -45,6 +45,15 @@ export function huntRound(target: string, rng: Rng = Math.random): Thing[] {
 /** Letters of a word she has not met yet; soft ב כ פ are met separately from hard ones. They are shown and heard before the word is built. */
 const SOFT = /^[בכפ]\u05BF$/
 export const newUnits = (text: string, known: string[], met: string[] = []): string[] => { const ok = unlockedUnits(known); return [...new Set(units(text))].filter(u => !met.includes(`u${u}`) && (!ok.has(u) || SOFT.test(u))) }
+/** What to show before a word is built, in reading order: each new letter in the piece where it sounds (סִי for י as well as for ס),
+ *  and once for every letter that can be silent, where it is. `keys` are remembered as met. */
+export function meetings(text: string, known: string[], met: string[] = []): { piece: string; at: number; keys: string[] }[] {
+  const fresh = newUnits(text, known, met).map(u => `u${u}`), seen = new Set(met)
+  return clusters(text).map((piece, at) => {
+    const keys = pieceSound(piece) ? units(piece).map(u => `u${u}`).filter(k => fresh.includes(k) && !seen.has(k)) : [`s${units(piece)[0]}`].filter(k => !seen.has(k))
+    keys.forEach(k => seen.add(k)); return { piece, at, keys }
+  }).filter(x => x.keys.length)
+}
 const unmet = (w: Word, known: string[]) => { const ok = unlockedUnits(known); return new Set(units(w.text).filter(u => !ok.has(u))).size }
 export interface Pick { items: Record<string, Item>; today: string; /** words shown lately, newest last */ recent?: string[]; /** which exercise the answers belong to: words in handwriting are remembered apart */ kind?: string; rng?: Rng }
 /** Orders words for reading: fresh ones first, a missed one soon, and never the same few again and again. */
