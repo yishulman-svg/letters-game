@@ -39,7 +39,7 @@ describe('writing', () => {
   })
   it('a missing start or end is not a whole letter', () => { for (const k of STYLES) for (const l of ALPHABET) expect(write(new Tracer(k + l), lines(k + l).map(s => s.slice(Math.min(10, s.length >> 1), -3))), k + l).toBe(false) })
   it.each(Object.entries(ALSO))('%s: other taught ways count when she writes alone, but not mixed', (id, ways) => {
-for (const w of ways) { expect(write(new Tracer(id), w.map(smooth))).toBe(true); expect(write(new Tracer(id, false), w.map(smooth)), 'guided shows one way').toBe(false); if (w.length > 1 && w[0].join() !== strokesOf(id)[0].join() && w[1].join() !== strokesOf(id)[1].join()) expect(write(new Tracer(id), [smooth(w[0]), ...lines(id).slice(1)]), 'mixed').toBe(false) }
+for (const w of ways) { expect(write(new Tracer(id), w.map(smooth))).toBe(true); expect(write(new Tracer(id, false), w.map(smooth)), 'guided shows one way').toBe(false); if (w.length > 1 && w[0].join() !== strokesOf(id)[0].join() && w[1].join() !== strokesOf(id)[1].join() && !ways.some(o => o.join('|') === [w[0], ...strokesOf(id).slice(1)].join('|'))) expect(write(new Tracer(id), [smooth(w[0]), ...lines(id).slice(1)]), 'mixed').toBe(false) }
   })
   it('a touch or a scribble is not a letter', () => {
     expect(write(new Tracer('kי'), [[[50, 46], [50, 47]]])).toBe(false); expect(write(new Tracer('kי'), [[[55, 31], [54, 34]]])).toBe(false)

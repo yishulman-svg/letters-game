@@ -7,7 +7,7 @@ import type { Progress } from '../learning/store'
 import type { Screen } from '../ui/screen'
 import type { Point } from '../world/map'
 import { makeThing } from '../world/things'
-import { pieceSound, shuffle, wordTiles } from './plan'
+import { pieceSound, scriptTiles, wordTiles } from './plan'
 import { WORD_PEOPLE, WORD_THINGS } from './stories'
 
 export interface Actor { object: THREE.Object3D; act(name: string): void; update(dt: number): void }
@@ -41,9 +41,10 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     const tick = (dt: number) => { n = Math.min(1, n + dt * 1000 / ms); f(n); if (n === 1) { world.ticks.delete(tick); done() } }
     ticks.push(tick); world.ticks.add(tick); signal.addEventListener('abort', () => done(), { once: true })
   })
-  const learn = (item: string, ok: boolean) => { progress.items[item] = answer(progress.items[item] ?? newItem(item), ok, today); save() }
-  /** One question or one word: the first mistake counts at once, also if she leaves right after it. Success counts only without one. */
-  const attempt = (item: string) => { let clean = true; return { get clean() { return clean }, miss() { if (clean) { clean = false; learn(item, false) } }, pass() { if (clean) learn(item, true); return clean } } }
+  const learn = (item: string, ok: boolean) => { const now = progress.items[item] = answer(progress.items[item] ?? newItem(item), ok, today); if (!ok) now.miss = Math.max(Date.now(), (now.miss ?? 0) + 1); save() }
+  /** One question or one word: the first mistake counts at once, also if she leaves right after it. Success counts only without one.
+   *  `shown`: she got it right after looking at the way to the answer. That is no mistake, but it does not show yet that she knows it. */
+  const attempt = (item: string) => { let clean = true; return { get clean() { return clean }, miss() { if (clean) { clean = false; learn(item, false) } }, pass() { if (clean) learn(item, true); return clean }, shown() { if (clean && !progress.items[item]) { progress.items[item] = { ...newItem(item), due: today }; save() } } } }
   /** Waits, but not after she left: an answer that comes late changes nothing. */
   const until = <T>(p: Promise<T>) => new Promise<T>((ok, no) => { if (signal.aborted) return no(new Left()); signal.addEventListener('abort', () => no(new Left()), { once: true }); p.then(ok, no) })
   const person = async (name: string, x: number, z: number, from = 0) => {
@@ -61,22 +62,22 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     screen.word(text, script); world.pose('cheer'); voice.chime(5)
     const who = WORD_PEOPLE, what = WORD_THINGS
     // The picture of the word before leaves first, also when this word has none.
-    for (const p of props.filter(p => p.userData.guest)) { p.userData.tick && world.ticks.delete(p.userData.tick); p.userData.guest = false; p.removeFromParent(); props.splice(props.indexOf(p), 1); scrap(p) }
+    for (const p of props.filter(p => p.userData.guest)) { p.userData.tick && world.ticks.delete(p.userData.tick); p.userData.guest = false; delete p.userData.tick; p.removeFromParent(); props.splice(props.indexOf(p), 1); scrap(p) }
     if (who[word]) { const a = await person(who[word], 1.75, 0.3, 2.4); const { visit } = a.object.userData; a.object.userData.guest = true; void wait(1900).then(() => { if (a.object.userData.visit === visit) a.act('cheer') }, () => {}) }
     else if (what[word]) { const o = thing(what[word], 0.01, 1.3, 1.6, 0.6); o.userData.guest = true; every(o.userData.tick = (_: number, t: number) => { o.rotation.y = Math.sin(t) * 0.5; o.position.y = 1.6 + Math.sin(t * 2) * 0.08 }); await move(700, k => o.scale.setScalar(Math.max(0.01, bounce(k) * 0.7))) }
     check()
   }
-  const strike = () => { for (const p of props.splice(0)) { p.removeFromParent(); scrap(p) } for (const f of ticks.splice(0)) world.ticks.delete(f) }
+  const strike = () => { for (const p of props.splice(0)) { delete p.userData.tick; p.removeFromParent(); scrap(p) } for (const f of ticks.splice(0)) world.ticks.delete(f) }
 
   /** Says whether it was built without a mistake.
-   *  Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
-  async function buildWord(w: Word, known: string[], script = false, extra = 1): Promise<boolean> {
+   *  Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. `missed` runs at every mistake. */
+  async function buildWord(w: Word, known: string[], script = false, extra = 1, missed = () => {}): Promise<boolean> {
     const line = `word_${w.id}`, pieces = script ? [...strip(w.text)] : clusters(w.text), go = attempt(script ? `script_${w.id}` : line)
     progress.recent = [...progress.recent.filter(x => x !== w.id), w.id].slice(-12); save()
     void voice.say([script ? 'say_script_word' : 'say_build', line], { signal })
-    await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known, Math.random, extra), signal, {
+    await screen.build(pieces, script ? scriptTiles(pieces) : wordTiles(w.text, known, Math.random, extra), signal, {
       right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([{ id: s, text: pieces[i] }], { signal }); else { voice.hush(); voice.chime(i) } },
-      wrong: () => { go.miss(); void voice.say(['say_again', line], { signal }) },
+      wrong: () => { go.miss(); missed(); void voice.say(['say_again', line], { signal }) },
     }, script ? w.text : undefined); check()
     if (!script) for (let i = 0; i < pieces.length; i++) { screen.light(i); const s = pieceSound(pieces[i]); if (s) await say([{ id: s, text: pieces[i] }]); else await wait(350) }
     screen.light(-1); await say([line]); go.pass()
@@ -89,5 +90,3 @@ export function scrap(o: THREE.Object3D) {
   const mine: THREE.Object3D[] = []; o.traverse(x => { mine.push(x) }); if (mine.some(x => (x as THREE.SkinnedMesh).isSkinnedMesh)) return
   for (const x of mine) if (x.userData.own) { const m = x as THREE.Mesh; m.geometry.dispose(); for (const k of [m.material].flat()) k.dispose() }
 }
-/** Shuffled, but never already solved. */
-const mixed = (xs: string[]): string[] => { for (let n = 0; n < 8; n++) { const s = shuffle(xs); if (s.join() !== xs.join()) return s } return [...xs].reverse() }

@@ -5,7 +5,7 @@ import type { Place } from '../world/map'
 import { draw, pin, SIGNS, strip, SumCard } from './card'
 import { STALLS, stallKey, type Task } from './content'
 import { BLUE, crateOf, layer, styleOf, WOOD } from './lay'
-import { answerOf, itemOf, mixed, options, placesNear, question, sayNumber, solved, spoken, starsAt, tasks } from './plan'
+import { alike, answerOf, itemOf, mixed, options, placesNear, question, sayNumber, solved, spoken, starsAt, tasks } from './plan'
 import { Table, type Piece } from './table'
 import { tell } from './tales'
 
@@ -28,14 +28,13 @@ export async function playStall(setting: Setting, place: Place, level: number, c
   const big = ['store', 'train'].includes(stall.id), { lay, show, tidy, two, fill, worth, join } = layer({ table: () => table, say, wait, chime: n => voice.chime(n), big })
 
   // ---- one exercise, until it is right
-  /** What is asked about two numbers: which is more, which is less, or which sign belongs between them. */
-  type Ask = 'more' | 'less' | 'sign'
-  let mouth = false // the rule of the sign was told in this visit
-  async function solve(t: Task, look: Look, what: string, intro?: Line[], laid = false, ask: Ask = 'more') {
-    const { kind, a, b } = t, bare = kind === 'count', pair = kind === 'compare', row = kind === 'order', sign = pair && ask === 'sign'
-    const right = sign ? Math.sign(a - b) : pair && ask === 'less' ? Math.min(a, b) : answerOf(t), go = attempt(itemOf(t)), names = sign ? new Map(SIGNS.map(([x, n]) => [n as number, x as string])) : undefined
-    const lines: Line[] = intro ?? (sign ? [...(mouth ? [] : ['say_n_mouth']), 'say_n_sign'] : pair ? [ask === 'less' ? 'say_n_less' : 'say_n_more'] : look === 'here' ? ['say_n_here'] : look === 'find' ? ['say_n_find', ...sayNumber(a).map(id => asked(id))] : look === 'digits' && bare ? ['say_n_number', ...sayNumber(a).map(id => asked(id))] : question(t)); if (sign) mouth = true
-    let left: number[] = sign ? SIGNS.map(x => x[1]) : look === 'here' ? placesNear(a) : options(t, look === 'objects' ? 3 : 4), write = !pair && (look === 'digits' || (bare && level === 3)), unread = 0, helped = false; const other = Math.random() < 0.5
+  let mouth = false, green = false // the rule of the sign, and what the green button is for, were told in this visit
+  /** Says what the answer was, and whether she looked at the objects before she answered. */
+  async function solve(t: Task, look: Look, what: string, intro?: Line[], laid = false): Promise<{ answer: number; looked: boolean }> {
+    const { kind, a, b, ask } = t, bare = kind === 'count', pair = kind === 'compare', row = kind === 'order', sign = pair && ask === 'sign'
+    const right = answerOf(t), go = attempt(itemOf(t)), names = sign ? new Map(SIGNS.map(([x, n]) => [n as number, x as string])) : undefined
+    const lines: Line[] = intro ?? (sign ? [...(mouth ? [] : ['say_n_mouth']), 'say_n_sign'] : look === 'here' ? ['say_n_here'] : look === 'find' ? ['say_n_find', ...sayNumber(a).map(id => asked(id))] : look === 'digits' && bare ? ['say_n_number', ...sayNumber(a).map(id => asked(id))] : question(t)); if (sign) mouth = true
+    let left: number[] = sign ? SIGNS.map(x => x[1]) : look === 'here' ? placesNear(a) : options(t, look === 'objects' ? 3 : 4), write = !pair && (look === 'digits' || (bare && level === 3)), unread = 0, helped = false, looked = false; const other = Math.random() < 0.5
     newCard(); if (!laid) newTable().visible = false
     const pose = () => {
       card.exercise(bare || row || (pair && !sign) ? null : t, true, sign); card.draw(row ? strip(t, look !== 'digits' || helped) : helped ? null : look === 'here' ? pin(a) : look === 'picture' ? draw(t, other) : null)
@@ -46,7 +45,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     let pad = pose()
     if (look === 'objects' && !laid && !row) lay(t, what)
     if (import.meta.env.DEV) Object.assign(window, { ANSWER: right })
-    void voice.say(lines, { signal })
+    void voice.say(write && !green ? [...lines, 'say_n_ready'] : lines, { signal }); if (write) green = true
     for (;;) {
       const got = await next()
       if (got === right) break
@@ -56,7 +55,8 @@ export async function playStall(setting: Setting, place: Place, level: number, c
         if (++unread > 2) { write = false; newCard(); pad = pose(); void voice.say(lines, { signal }) } else { pad?.wipe(); void voice.say(['say_n_unclear'], { signal }) }
         continue
       }
-      if (got !== 'help') { go.miss(); left = left.filter(x => x !== got); card.wrong(got); if (left.length < 2) left = [right]; await say([sign ? 'say_n_mouth' : 'say_n_together']) }
+      if (got === 'help') looked = true
+      else { go.miss(); left = left.filter(x => x !== got); card.wrong(got); if (left.length < 2) left = [right]; await say([sign ? 'say_n_mouth' : 'say_n_together']) }
       helped = true; newCard()
       if (row) { // the numbers are counted up to the empty place
         const from = Math.max(0, Math.min(a, right) - 2); for (let n = from; n <= Math.max(a, right); n++) { if (n === right) { if (b > 0) break; continue } card.draw(strip(t, true, n)); await say(spoken(n)) }
@@ -66,7 +66,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     }
     if (write) voice.chime(3); card!.right(right, names?.get(right)); voice.chime(4); if (row) card!.draw(strip(t, true, right, true))
     if (look === 'objects' || helped) for (const id of ['all', 'ones']) for (const p of table.in(id)) p.hop = 1
-    await say(sign && !right ? ['say_n_equal'] : pair ? spoken(ask === 'less' ? Math.min(a, b) : Math.max(a, b)) : solved(t)); go.pass(); await wait(350); table.end(); strike(); screen.clear()
+    await say(sign && !right ? ['say_n_equal'] : pair ? spoken(right) : solved(t)); looked ? go.shown() : go.pass(); await wait(350); table.end(); strike(); screen.clear(); return { answer: right, looked }
   }
 
   // ---- moving and counting
@@ -123,7 +123,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     screen.activity('story', steps); world.gabiAt([setting.at[0] - 2.9, setting.at[1] + 0.7])
     await tell(tale, stall.id, { ...tools, chime: n => voice.chime(n), signal, at: setting.at }); strike()
     const first = tale.task
-    await solve(first, level === 1 || counting ? 'objects' : level === 2 ? 'picture' : 'digits', tale.thing, counting ? ['say_n_many'] : question(first))
+    const opening = await solve(first, level === 1 || counting ? 'objects' : level === 2 ? 'picture' : 'digits', tale.thing, counting ? ['say_n_many'] : question(first))
     const scales = stall.id === 'scales'
     if (level === 1) {
       screen.activity('do', steps)
@@ -131,18 +131,20 @@ export async function playStall(setting: Setting, place: Place, level: number, c
       else for (const [i, t] of some(2).entries()) { const what = things[i % things.length]; if (counting) await put(t.a, what); else await act(t, what) }
       await praise()
     }
-    screen.activity('solve', steps); let last = first
+    screen.activity('solve', steps); let last = opening.answer, again = !opening.looked
     // The five apples have only five numbers: when all were used, they come round again.
     let list = some(level === 1 ? 2 : 4); if (list.length < 2) list = tasks(stall.id, level, 3, progress, today)
-    let even = level === 3 && Math.random() < 0.6 // now and then both sides are the same
-    for (const [i, t0] of list.entries()) {
-      const same = even && t0.kind === 'compare', t = same ? { ...t0, b: t0.a } : t0; if (same) even = false
-      const look: Look = level === 1 ? 'objects' : level === 3 ? 'digits' : !counting ? 'picture' : stall.id === 'store' && i % 3 === 2 ? 'here' : i % 2 ? 'find' : 'picture'
-      await solve(t, look, things[i % things.length], undefined, false, level === 3 ? 'sign' : Math.random() < 0.5 ? 'less' : 'more'); last = t
+    // Now and then both sides are the same.
+    if (level === 3 && Math.random() < 0.6 && !list.some(t => t.kind === 'compare' && t.a === t.b)) { const i = list.findIndex(t => t.kind === 'compare' && !progress.items[itemOf(t)]); if (i >= 0) list[i] = { ...list[i], b: list[i].a, ask: 'sign' } }
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i], look: Look = level === 1 ? 'objects' : level === 3 ? 'digits' : !counting ? 'picture' : stall.id === 'store' && i % 3 === 2 ? 'here' : i % 2 ? 'find' : 'picture'
+      const { answer, looked } = await solve(t, look, things[i % things.length]); last = answer
+      // The objects showed her the way: one more like it, to try on her own.
+      if (looked && again) { again = false; const more = alike(t, stall.id, level, used); if (more) { used.push(itemOf(more)); list.splice(i + 1, 0, more) } }
     }
     if (level < 3) {
-      screen.activity('trace', steps); world.pose('idle'); const n = counting && stall.id === 'bakery' && level === 1 ? tale.task.a : answerOf(last)
-      for (const d of new Set(String(n))) {
+      screen.activity('trace', steps); world.pose('idle'); const n = counting && stall.id === 'bakery' && level === 1 ? tale.task.a : last
+      for (const d of String(n)) { // 11 is written with two ones, and 100 with two zeros
         await say([...spoken(Number(d)), 'say_n_write'])
         for (const guided of level > 1 ? [false] : n > 9 ? [true] : [true, false]) { await screen.trace(`d${d}`, guided, signal, k => voice.chime(k), () => void voice.say(['say_n_write'], { signal })); check() }
       }

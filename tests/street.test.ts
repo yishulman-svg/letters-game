@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OPEN } from '../src/numbers/content'
 import { answerOf, tasks } from '../src/numbers/plan'
 import { GATE } from '../src/world/map'
-import { HOME_GATE, STALL_PLACES, stoneAt, stoneNear, STREET } from '../src/world/street'
+import { HOME_GATE, STALL_PLACES, stoneAt, stoneNear, STREET } from '../src/world/stones'
 import { makeWalk, villageWalk } from '../src/world/walk'
 
 describe('the street of a hundred', () => {

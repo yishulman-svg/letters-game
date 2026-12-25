@@ -1,4 +1,4 @@
-export interface Item { id: string; /** separate days answered correctly since the last miss */ days: number; last: string; due: string }
+export interface Item { id: string; /** separate days answered correctly since the last miss */ days: number; last: string; due: string; /** when the last mistake was made that this count knows of */ miss?: number }
 const GAPS = [1, 2, 4, 8, 16]
 
 export const dayKey = (d: Date): string =>

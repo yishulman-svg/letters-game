@@ -15,7 +15,7 @@ const letterName = (id: string) => id === 'ץ' ? 'צדי סופית' : id
 /** What a stored item is called, for a grown-up. */
 export function itemName(id: string): string {
   const task = id.startsWith('n_') ? taskOf(id) : null
-  if (task) return task.kind === 'count' ? `המספר ${task.a}` : task.kind === 'order' ? `המספר ש${task.b > 0 ? 'אחרי' : 'לפני'} ${task.a}` : task.kind === 'compare' ? `\u2066${task.a}\u2069 או \u2066${task.b}\u2069` : `\u2066${written(task)}\u2069`
+  if (task) return task.kind === 'count' ? `המספר ${task.a}` : task.kind === 'order' ? `המספר ש${task.b > 0 ? 'אחרי' : 'לפני'} ${task.a}` : task.kind === 'compare' ? task.ask === 'sign' ? `הסימן בין \u2066${task.a}\u2069 ל־\u2066${task.b}\u2069` : `מה ${task.ask ? 'פחות' : 'יותר'}, \u2066${task.a}\u2069 או \u2066${task.b}\u2069` : `\u2066${written(task)}\u2069`
   if (id.startsWith('word_')) return plainWord(id.slice(5))
   if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
   if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
@@ -53,7 +53,7 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
   list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')
   list(`שולטת (${s.mastered.length})`, s.mastered.map(i => i.id), 'פריט עובר לכאן אחרי הצלחה בלי טעויות בשני ימים שונים.')
-  node('p', '״האות ב״ פירושה שיעור שלם של האות, כולל בניית המילים, בלי טעויות. ״ב (במשחקים)״ פירושה זיהוי האות בבינגו או בגשר, והוא נספר בנפרד.', page.lastElementChild!, 'small')
+  node('p', '״האות ב״ פירושה שיעור שלם של האות, כולל הכתיבה ובניית המילים, בלי טעויות. ״ב (במשחקים)״ פירושה זיהוי האות בבינגו או בגשר, והוא נספר בנפרד.', page.lastElementChild!, 'small')
   if (p.more.length) list('ניקוד וכתב', p.more.filter(x => /^(m_|k)/.test(x)), 'עוד לא התחילה.')
 
   const sound = node('section', '', page); node('h3', 'קול', sound)

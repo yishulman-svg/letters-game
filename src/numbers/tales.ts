@@ -53,7 +53,7 @@ export async function tell(tale: Tale, stall: string, { add, every, wait, say, m
     await say([tale.line], [0.42, () => run(async () => { for (let i = 0; i < b; i++) await grow(a + i) })]); return wait(600)
   }
   if (stall === 'flowers') {
-    const vase = (x: number, colour: string) => { const v = thing('vaza', 0.42, x, 0.42, 0.8); v.rotation.y = 0.4; const band = add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 10, 36).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }))); band.userData.own = true; band.position.set(sx + x, 0.06, sz + 0.8) }
+    const vase = (x: number, colour: string) => { const v = thing('agartal', 0.42, x, 0.42, 0.8); v.rotation.y = 0.4; const band = add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 10, 36).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }))); band.userData.own = true; band.position.set(sx + x, 0.06, sz + 0.8) }
     vase(-1.35, RED); vase(1.35, BLUE)
     run(async () => { for (const [x, n] of [[-1.35, a], [1.35, b]] as const) for (let i = 0; i < n; i++) { if (signal.aborted) return; const o = thing(what, 0.3, x + (x < 0 ? -1 : 1), 0.4, 1.8), u = n > 1 ? (i / (n - 1) - 0.5) * 2 : 0; chime(Math.min(5, i)); await hop(o, V(sx + x + u * 0.5, 1.12 - Math.abs(u) * 0.16 + (i % 2) * 0.2, sz + 0.8 + (i % 2 ? -0.12 : 0.1)), 380, 0); o.rotation.z = -u * 0.5 } })
     await say([tale.line]); return wait(1200)

@@ -7,6 +7,7 @@ import { LEVELS } from '../learning/levels'
 import { pickChoices } from '../learning/choices'
 import { clusters, strip, units } from '../learning/hebrew'
 import type { Item } from '../learning/mastery'
+import { scriptAlike } from './script'
 
 /** The shape a letter takes at the end of a word, taught together with it. ץ is a lesson of its own. */
 export const FINALS: Record<string, { shape: string; name: string }> = { נ: { shape: 'ן', name: 'name_nun_sofit' }, מ: { shape: 'ם', name: 'name_mem_sofit' }, כ: { shape: 'ך', name: 'name_kaf_sofit' }, פ: { shape: 'ף', name: 'name_pe_sofit' } }
@@ -64,12 +65,25 @@ export function rankWords(pool: Word[], cost: (w: Word) => number, { items, toda
   }
   return pool.filter(w => ids.has(`word_${w.id}`)).map(w => [score(w), w] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])
 }
+/** The letter opens one of the pieces she taps, so its taught sound is heard: פָּרָה for פּ (not כַּף), וָו for ו (not סוּס). */
+export const heard = (text: string, letter: string): boolean => clusters(text).some(c => strip(c)[0] === letter && (!'בכפ'.includes(letter) || units(c)[0] === letter))
 const EVERY_WORD = [...new Map([...WORDS, ...VOWEL_WORDS].map(w => [w.id, w])).values()]
 /** Words with today's letter, as many and as long as her level asks for, with as few unmet letters as possible. */
 export const wordsToBuild = (done: string[], target: string, pick: Pick, level = 2): Word[] => {
   const known = [...new Set([...done, target])], long = level >= 3
   const length = (w: Word) => { const n = clusters(w.text).length; return long ? Math.max(0, 3 - n) * 60 : Math.max(0, n - (level === 1 ? 2 : 3)) * 60 }
-  return rankWords(long ? EVERY_WORD : WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? (long && target === 'צ' ? 'ץ' : target)) ? 0 : 200) + unmet(w, known) * (long ? 6 : 25) + length(w) + (!long && 'בכפ'.includes(target) && !units(w.text).includes(target) && !strip(w.text).includes(FINALS[target]?.shape ?? '-') ? 40 : 0), pick).slice(0, LEVELS[level - 1].words)
+  const has = (w: Word) => [target, FINALS[target]?.shape, target === 'צ' && long ? 'ץ' : undefined].some(x => x && strip(w.text).includes(x))
+  // Words with today's letter come before all others, however often they were seen. One of them has its taught sound, if there is one.
+  const all = rankWords(long ? EVERY_WORD : WORDS, w => unmet(w, known) * (long ? 6 : 25) + length(w) + (!long && 'בכפ'.includes(target) && !units(w.text).includes(target) && !strip(w.text).includes(FINALS[target]?.shape ?? '-') ? 40 : 0), pick)
+  const mine = all.filter(has), first = mine.find(w => heard(w.text, target)) ?? mine[0]
+  return [...new Set([...(first ? [first] : []), ...mine, ...all])].slice(0, LEVELS[level - 1].words)
+}
+/** The letters of a word in handwriting, shuffled. A word of one letter only, like זז, gets another one, so there is something to choose. */
+export function scriptTiles(own: string[], rng: Rng = Math.random): string[] {
+  const all = [...own]
+  if (new Set(own).size === 1) { const l = own[0], more = shuffle(LETTERS.map(x => x.id).filter(x => x !== l && !scriptAlike(l, x) && !LETTERS.find(q => q.id === l)?.looksLike.includes(x) && !LETTERS.find(q => q.id === l)?.soundsLike.includes(x)), rng)[0]; if (more) all.push(more) }
+  for (let n = 0; n < 8; n++) { const s = shuffle(all, rng); if (s.slice(0, own.length).join() !== own.join()) return s }
+  return all.reverse()
 }
 /** Level 3: the same letter with three different vowels. */
 export function vowelQuestion(letter: string, rng: Rng = Math.random): { target: string; line: string; options: { text: string; line: string }[] } {

@@ -62,6 +62,21 @@ describe('what is shown', () => {
     }
     expect(pin(37)).not.toContain('>37<')
   })
+  it('shows the correct number of crossed and remaining squares after borrowing', () => {
+    const subtractions = pool('train', 3).filter(t => t.kind === 'sub')
+    expect(subtractions.some(t => t.a === 32 && t.b === 7)).toBe(true)
+    for (const t of subtractions) {
+      const svg = draw(t, false)
+      const cells = svg.match(/<rect\b[^>]*>/g) ?? []
+      const crossed = cells.filter(c => c.includes('opacity=')).length
+      expect(cells.length, itemOf(t)).toBe(t.a)
+      expect(crossed, itemOf(t)).toBe(t.b)
+      expect(cells.length - crossed, itemOf(t)).toBe(t.a - t.b)
+      const width = Number(svg.match(/viewBox="0 0 (\d+) /)?.[1])
+      const right = Math.max(...cells.map(c => Number(c.match(/ x="(\d+)"/)?.[1]) + Number(c.match(/ width="(\d+)"/)?.[1])))
+      expect(right, itemOf(t)).toBeLessThanOrEqual(width)
+    }
+  })
   it('every object and its crate can be made, and exercises fit their trays', () => {
     for (const s of STALLS) for (const w of [...s.things, ...s.tales.map(t => t.thing)]) { expect(canMake(w), w).toBe(true); if (['scales', 'crates', 'store', 'train'].includes(s.id)) expect(canMake(`argaz_${w}`), w).toBe(true) }
     for (const [s, l] of every) for (const t of pool(s, l).filter(t => t.kind !== 'order')) { const k = styleOf(t, ['store', 'train'].includes(s)); if (k === 'ten' && t.kind === 'add') expect(Math.max(t.a, t.b)).toBeLessThanOrEqual(10); if (k === 'ones') expect(Math.max(t.a, t.b, answerOf(t))).toBeLessThanOrEqual(10) }

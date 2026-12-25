@@ -32,18 +32,24 @@ export const isProgressKey = (key: string): boolean => key === KEY || key.starts
 const readItem = (text: string | null): Item | null => { try { const i = JSON.parse(text ?? 'null'); return isItem(i) ? i : null } catch { return null } }
 const keysOf = (store: Store): string[] => Array.from({ length: store.length }, (_, i) => store.key(i) ?? '').filter(k => k.startsWith(PARTS))
 
+/* A mistake is also written under a name of its own ("letters-game:0:x:ב", the moment it was made). Two tabs may write the same item in the
+ * same instant, and then the later one wins; the mark shows that its success was counted without knowing of the mistake. */
+const recall = (i: Item, at: number): Item => at > (i.miss ?? 0) ? { ...i, days: 0, last: '', due: i.last && i.last < i.due ? i.last : i.due, miss: at } : i
+
 /** What is stored now; null when nothing is. */
 function stored(store: Store): Progress | null {
-  const whole = readProgress(store.getItem(KEY)), p = whole ?? emptyProgress(), mine = `${PARTS}${p.since}:`; let any = !!whole
+  const whole = readProgress(store.getItem(KEY)), p = whole ?? emptyProgress(), mine = `${PARTS}${p.since}:`, missed = new Map<string, number>(); let any = !!whole
   for (const key of keysOf(store)) if (key.startsWith(mine)) {
     const name = key.slice(mine.length), text = store.getItem(key), kind = name.slice(0, 2), id = name.slice(2); any = true
     if (kind === 'd:' && !p.done.includes(id)) p.done.push(id)
     else if (kind === 'm:' && !p.more.includes(id)) p.more.push(id)
     else if (kind === 'i:') { const i = readItem(text); if (i) p.items[id] = i }
+    else if (kind === 'x:' && Number.isFinite(Number(text))) missed.set(id, Number(text))
     else if (name === 'level' && [1, 2, 3, 4].includes(Number(text))) p.level = Number(text)
     else if (name === 'numbers' && [1, 2, 3].includes(Number(text))) p.numbers = Number(text)
     else if (name === 'recent') p.recent = (text ?? '').split(' ').filter(Boolean)
   }
+  for (const [id, at] of missed) if (p.items[id]) p.items[id] = recall(p.items[id], at)
   return any ? p : null
 }
 export function loadProgress(store: Store): Progress { try { return stored(store) ?? emptyProgress() } catch { return emptyProgress() } }
@@ -89,7 +95,10 @@ export class Keeper {
       const { mine, store } = this, at = `${PARTS}${mine.since}:`, had = now ?? emptyProgress()
       for (const x of mine.more) if (!had.more.includes(x)) store.setItem(`${at}m:${x}`, '1')
       for (const x of mine.done) if (!had.done.includes(x)) store.setItem(`${at}d:${x}`, '1')
-      for (const [id, i] of Object.entries(mine.items)) if (!same(i, had.items[id])) store.setItem(`${at}i:${id}`, JSON.stringify(i))
+      for (const [id, i] of Object.entries(mine.items)) if (!same(i, had.items[id])) {
+        if (i.miss && i.miss !== had.items[id]?.miss) store.setItem(`${at}x:${id}`, String(i.miss))
+        store.setItem(`${at}i:${id}`, JSON.stringify(i))
+      }
       for (const k of ['level', 'numbers'] as const) if (mine[k] !== had[k]) store.setItem(`${at}${k}`, String(mine[k]))
       if (!same(mine.recent, had.recent)) store.setItem(`${at}recent`, mine.recent.join(' '))
       this.base = copy(mine); return 'ok'

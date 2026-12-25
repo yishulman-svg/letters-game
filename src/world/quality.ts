@@ -33,6 +33,8 @@ export class Quality {
   /** In light mode a fast screen (120 pictures a second and more) shows every second one. */
   skip(ms: number): boolean { return this.light && ms < 10.5 }
   forget() { this.sum = this.count = this.late = this.slow = 0 }
+  /** Another world, or a window of another size: what was learned about the speed no longer holds. */
+  again() { this.stay = this.useless = this.raised = false; this.good = 0; this.forget() }
   /** One picture took `ms`. A single long pause (another tab, a sleeping device) says nothing about speed, and neither does a hitch while something loads. */
   frame(ms: number, visible: boolean) {
     const pause = !visible || (ms > PAUSE && !this.long); this.long = visible && ms > PAUSE

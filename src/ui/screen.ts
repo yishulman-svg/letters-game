@@ -146,8 +146,8 @@ export class Screen {
   /** An empty card for a lesson. */
   open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }
 
-  /** Write the letter with a finger. `guided` shows arrows and a moving light. */
-  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<void> {
+  /** Write the letter with a finger. `guided` shows arrows and a moving light. `arrows`: she began on her own, and after a few tries they came back to help. */
+  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<{ arrows: boolean }> {
     const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
     cv.setAttribute('aria-label', `כתיבת ${letter[0] === 'd' ? 'הספרה' : 'האות'} ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -180,13 +180,13 @@ export class Screen {
           if (plain.length > 1 && !t.reached) { c.fillStyle = '#fff'; c.font = `700 ${thick * 0.41}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(t.stroke + 1), from[0], from[1] + 0.5) }
         }
       }
-      if (gone) { const k = 1 - (now - gone.at) / 900; if (k <= 0) { gone = null; changed = true } else { c.globalAlpha = k * 0.7; for (const p of gone.lines) line(p, ink * 0.62, '#b9adcf'); c.globalAlpha = 1 } }
+      if (gone) { const k = 1 - (now - gone.at) / 900; if (k <= 0) { gone = null; changed = true; t.forget() } else { c.globalAlpha = k * 0.7; for (const p of gone.lines) line(p, ink * 0.62, '#b9adcf'); c.globalAlpha = 1 } }
       if (drawn.length) line(drawn, ink * 0.62, tint)
     }
     const dot = (p: Pt, r: number, col: string) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = col; c.fill() }
     const arrow = (p: Pt, q: Pt) => { c.save(); c.translate(...p); c.rotate(Math.atan2(q[1] - p[1], q[0] - p[0])); c.beginPath(); c.moveTo(-2.5, -3.6); c.lineTo(3, 0); c.lineTo(-2.5, 3.6); c.setLineDash([]); c.lineWidth = 2.3; c.strokeStyle = '#7d6ba3'; c.stroke(); c.restore() }
     return new Promise(done => {
-      const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done() }
+      const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done({ arrows: help && !guided }) }
       const at = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6] }
       const praise = () => { cv.classList.add('won'); onStroke(t.strokes.length); end = window.setTimeout(finish, 600) }
       const go = (e: PointerEvent) => { const all = e.getCoalescedEvents?.() ?? []; changed = true; for (const x of all.length ? all : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }

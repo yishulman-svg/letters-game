@@ -36,6 +36,33 @@ export const asked = (id: string, text?: string): Spoken => ({ id, text, secret:
 export interface Settings { volume: number; /** let the device read lines that have no recording */ spare: boolean }
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
+/** Something she may want to hear again: a story, a question or an explanation. Praise and single sounds are not. */
+const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track)_/
+/** Shown while a question is only heard. */
+const LISTEN = 'הַקְשִׁיבִי טוֹב…'.normalize('NFC')
+/** What is written under each line. A sentence that leads into a sound stays on the screen together with it, and a number said in two parts is written as a whole.
+ *  `cover` is shown instead while an answer that is asked for can be heard. */
+export function captions(lines: Spoken[]): { text: string; cover?: string }[] {
+  const raw = (l: Spoken) => (l.text ?? TEXT.get(l.id) ?? '').normalize('NFC'), out: { text: string; cover?: string }[] = []
+  let lead = '', told = LISTEN // the instruction before the question may stay
+  lines.forEach((l, i) => {
+    const before = lines[i - 1]; let own = raw(l)
+    if (i && !l.text && l.id.startsWith('and_') && before.id.startsWith('num_') && !before.text) own = `${raw(before)} ${own}`
+    else if (!l.text && l.id.startsWith('num_') && lines[i + 1]?.id.startsWith('and_') && !lines[i + 1].text) own = `${own} ${raw(lines[i + 1])}`
+    const opens = !l.secret && l.id.startsWith('say_') && !/[.!?]$/.test(own), says = !l.secret && l.id.startsWith('say_')
+    if (says) lead = ''
+    const text = lead && !own.startsWith(lead) ? `${lead} ${own}` : own
+    out.push(l.secret ? { text, cover: lead || told } : { text })
+    if (!l.secret) told = AGAIN.test(l.id) ? own : LISTEN
+    if (opens) lead = own; else if (/[.!?]$/.test(own)) lead = ''
+  })
+  return out
+}
+/** After this long without a sound a recording that does not start is given up, and its words are shown to be read. */
+const PATIENCE = 3000
+/** How many recordings stay in memory. */
+const KEEP = 320
+
 /** Speaks lines one after another and shows their text. One player is reused, so one tap allows sound on phones. */
 export class Voice {
   private el = new Audio()
@@ -50,26 +77,33 @@ export class Voice {
   }
   /** Called inside the first tap: some phones allow the device voice only after that. */
   unlock() { try { if (synth) { synth.getVoices(); synth.speak(new SpeechSynthesisUtterance('')) } } catch { /* captions remain */ } }
-  /** Fetch all lines quietly, so nothing waits later. */
-  async preload() {
-    const todo = [...recorded]
+  /** Fetches quietly what will be needed soon, so nothing waits later. What was not used for the longest time leaves the memory. */
+  async preload(world: 'letters' | 'numbers' = 'letters') {
+    const number = (id: string) => /^(num|and|op|tale|say_n|nlvl|track)_|^game_(n|track)/.test(id), first = (id: string) => /^(say|yes|syl|name|n?lvl|tab|num|and|op)/.test(id) ? 0 : 1
+    const todo = recorded.filter(id => number(id) === (world === 'numbers') && !this.files.has(id)).sort((a, b) => first(a) - first(b)).slice(0, KEEP), mine = this.fetching = {}
     await Promise.all([0, 1, 2, 3].map(async () => {
-      for (let id = todo.shift(); id; id = todo.shift()) try { const r = await fetch(url(id)); if (r.ok) this.files.set(id, URL.createObjectURL(await r.blob())) } catch { /* the direct address is used instead */ }
+      for (let id = todo.shift(); id && this.fetching === mine; id = todo.shift()) try { const r = await fetch(url(id)); if (r.ok) this.keep(id, await r.blob()) } catch { /* the direct address is used instead */ }
     }))
   }
+  private fetching: object = {}
+  private keep(id: string, blob: Blob) {
+    const old = this.files.get(id); if (old) URL.revokeObjectURL(old)
+    this.files.set(id, URL.createObjectURL(blob))
+    for (const [k, v] of this.files) { if (this.files.size <= KEEP) break; if (v === this.el.src) continue; URL.revokeObjectURL(v); this.files.delete(k) }
+  }
+  /** The address of a recording. One that is used again moves to the end of the line. */
+  private address(id: string): string { const f = this.files.get(id); if (!f) return url(id); this.files.delete(id); this.files.set(id, f); return f }
   /** Starts at once (no waiting first), so it also works directly inside a tap. A new call replaces the old one. */
   async say(lines: Line[], o: SayOptions = {}): Promise<void> {
-    const all = lines.map((l): Spoken => typeof l === 'string' ? { id: vary(l) } : { ...l, id: vary(l.id) }), ids = all.map(l => l.id), text = (i: number) => (all[i].text ?? TEXT.get(ids[i])!).normalize('NFC')
+    const all = lines.map((l): Spoken => typeof l === 'string' ? { id: vary(l) } : { ...l, id: vary(l.id) }), ids = all.map(l => l.id), written = captions(all)
     this.stop?.()
-    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('tale_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = all
+    if (ids.some(id => AGAIN.test(id) || (id.startsWith('word_') && ids.length === 1))) this.last = all
     let live = true
     const end = () => { live = false }
     this.stop = end
-    // A sentence that leads into a sound is shown together with it.
     for (let i = 0; i < ids.length && live; i++) {
       if (o.signal?.aborted) break
-      const joined = i > 0 && ids[i - 1].startsWith('say_') && /[^.!?]$/.test(TEXT.get(ids[i - 1])!) ? TEXT.get(ids[i - 1])! : ''
-      await this.one(ids[i], `${joined} ${text(i)}`.trim(), o, i === 0, all[i].secret ? joined || null : undefined)
+      await this.one(ids[i], written[i].text, o, i === 0, written[i].cover)
       if (this.stop !== end) live = false
     }
     if (this.stop === end) this.stop = null
@@ -77,8 +111,8 @@ export class Voice {
   repeat() { if (this.last.length && !this.stop) void this.say(this.last) }
   hush() { this.stop?.(); this.stop = null; this.el.pause(); synth?.cancel() }
 
-  /** `cover` is shown in place of the answer for as long as it can be heard; null leaves the caption as it is. */
-  private one(id: string, text: string, o: SayOptions, first: boolean, cover?: string | null): Promise<void> {
+  /** `cover` is shown in place of the answer for as long as it can be heard. */
+  private one(id: string, text: string, o: SayOptions, first: boolean, cover?: string): Promise<void> {
     const parts = text.length > 60 ? text.split(/(?<=[.!?])\s+/) : [text], total = parts.join('').length
     let shown = -1, marked = first && o.at ? false : true
     const progress = (k: number) => {
@@ -88,7 +122,7 @@ export class Voice {
       if (!marked && k >= o.at![0]) { marked = true; o.at![1]() }
     }
     let covered = cover !== undefined && !!fileFor(id) && this.set.volume > 0
-    if (covered) { if (cover) this.show(cover) } else progress(0)
+    if (covered) this.show(cover!); else progress(0)
     return new Promise(done => {
       const el = this.el, quiet = 900 + text.length * 75
       let spent = 0, before = performance.now(), silent = false, speech: SpeechSynthesisUtterance | null = null, over = false
@@ -109,6 +143,7 @@ export class Voice {
         const now = performance.now(), d = el.duration
         if (!document.hidden) spent += Math.min(1500, now - before)
         before = now
+        if (!silent && !el.currentTime && spent > PATIENCE) { silent = true; spent = 0; el.onended = el.onerror = null; el.pause() } // it does not start: she reads instead, and it may not begin in the middle
         if (silent) covered = false
         if (covered) { if (spent > (d ? d * 1000 : 6000) + 4000) finish() }
         else if (silent) { progress(Math.min(1, spent / quiet)); if (spent > (speech ? quiet * 2.5 + 2500 : quiet)) finish() }
@@ -121,7 +156,7 @@ export class Voice {
         if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.volume = this.set.volume; speech.onerror = () => { speech = null }; speech.onend = () => { if (spent > quiet * 0.35) finish(); else speech = null } /* some devices end at once without a sound: then the text stays long enough to read */; synth!.speak(speech) }
         return
       }
-      el.src = this.files.get(file) ?? url(file)
+      el.src = this.address(file)
       el.play().catch(e => { if (e?.name !== 'AbortError') { silent = true; spent = 0 } })
     })
   }

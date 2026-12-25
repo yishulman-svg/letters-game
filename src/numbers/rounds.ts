@@ -1,6 +1,6 @@
 import { dueItems, isMastered, type Item } from '../learning/mastery'
 import type { Task } from './content'
-import { answerOf, itemOf, mixed, pool, taskOf } from './plan'
+import { answerOf, belongs, itemOf, mixed, pool, taskOf } from './plan'
 
 /** What the three number games ask. No pictures here, so everything can be tested. */
 type Rng = () => number
@@ -37,9 +37,9 @@ export function bingoTasks(level: number, rng: Rng = Math.random): Task[] {
 // ---- the two envelopes
 const NEW = [['baskets', 'doves'], ['baskets', 'doves', 'flowers', 'icecream'], ['flowers', 'icecream', 'train']]
 const isSum = (i: Item) => { const t = taskOf(i.id); return !!t && (t.kind === 'add' || t.kind === 'sub') }
-/** Missed exercises first, then those whose day has come, and always some new ones. */
+/** Missed exercises first, then those whose day has come, and always some new ones. Only what belongs to her level comes: the rest waits until she is there again. */
 export function envelopeTasks(items: Record<string, Item>, level: number, today: string, rng: Rng = Math.random, count = 5): Task[] {
-  const due = dueItems(Object.values(items).filter(isSum), today).slice(0, count - 2).map(i => taskOf(i.id)!), out = [...due], stalls = NEW[level - 1]
+  const stalls = NEW[level - 1], due = dueItems(Object.values(items).filter(i => isSum(i) && stalls.some(s => belongs(taskOf(i.id)!, s, level))), today).slice(0, count - 2).map(i => taskOf(i.id)!), out = [...due]
   const fresh = stalls.map(s => mixed(pool(s, level).filter(t => t.a && t.b && answerOf(t) && !items[itemOf(t)]), rng)), rest = stalls.flatMap(s => pool(s, level))
   for (let n = 0; out.length < count && n < 40; n++) { const t = fresh[n % fresh.length].pop(); if (t) out.push(t) }
   for (const t of mixed(rest, rng)) if (out.length < count && !out.some(o => itemOf(o) === itemOf(t))) out.push(t)

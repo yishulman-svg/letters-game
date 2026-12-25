@@ -30,17 +30,17 @@ export class Table {
   goal = 0
   private trays = new Map<string, Tray>()
   private group = new THREE.Group()
-  private waiting: ((p: Piece) => void) | null = null
+  private waiting: { resolve(p: Piece): void; reject(reason: unknown): void } | null = null
   private allowed: (p: Piece) => boolean = () => true
   private age = 1
   private area = { left: 0, top: 84, w: 300, h: 300 }
   /** `floor`: how far down the screen the objects may reach, in pixels. */
-  constructor(private camera: THREE.PerspectiveCamera, add: (o: THREE.Object3D, to: THREE.Object3D) => unknown, every: (f: (dt: number, t: number) => void) => void, private floor: () => number, signal: AbortSignal) {
+  constructor(private camera: THREE.PerspectiveCamera, add: (o: THREE.Object3D, to: THREE.Object3D) => unknown, every: (f: (dt: number, t: number) => void) => void, private floor: () => number, private signal: AbortSignal) {
     add(this.group, camera)
     const veil = own(new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#fff6ea', transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false, fog: false }))); veil.position.z = -DEPTH - 0.9; this.group.add(veil)
     every(dt => this.step(dt))
     const canvas = document.querySelector<HTMLCanvasElement>('#scene')!, press = (e: PointerEvent) => { if (e.isPrimary) this.press(e.clientX, e.clientY) }
-    canvas.addEventListener('pointerdown', press); this.end = () => { canvas.removeEventListener('pointerdown', press); this.waiting = null }
+    canvas.addEventListener('pointerdown', press); this.end = () => { canvas.removeEventListener('pointerdown', press); this.waiting?.reject(signal.reason); this.stop() }
     signal.addEventListener('abort', this.end, { once: true })
   }
   end: () => void
@@ -59,7 +59,11 @@ export class Table {
   free(tray: string) { const used = new Set(this.in(tray).map(p => p.slot)); let i = 0; while (used.has(i)) i++; return i }
   move(p: Piece, tray: string, slot = this.free(tray)) { p.tray = tray; p.slot = slot; p.hop = 1 }
   /** Waits until she touches one of the objects that may be touched. */
-  touch(allowed: (p: Piece) => boolean): Promise<Piece> { this.allowed = allowed; return new Promise(r => { this.waiting = r }) }
+  touch(allowed: (p: Piece) => boolean): Promise<Piece> {
+    if (this.signal.aborted) return Promise.reject(this.signal.reason)
+    this.allowed = allowed
+    return new Promise((resolve, reject) => { this.waiting = { resolve, reject } })
+  }
   stop() { this.waiting = null }
   /** Where an object is on the screen, in pixels. */
   spot(p: Piece): [number, number] { const k = this.pixel; return [innerWidth / 2 + p.x / k, innerHeight / 2 - p.y / k] }
@@ -68,7 +72,7 @@ export class Table {
     if (!this.waiting || !this.group.visible) return
     let best: Piece | null = null, near = Infinity
     for (const p of this.pieces) if (!p.gone && this.allowed(p)) { const [a, b] = this.spot(p), d = Math.hypot(a - x, b - y), reach = Math.max(26, (this.trays.get(p.tray)?.cell ?? 40) * 0.8); if (d < reach && d < near) { near = d; best = p } }
-    if (best) { const f = this.waiting; this.waiting = null; f(best) }
+    if (best) { const f = this.waiting; this.waiting = null; f.resolve(best) }
   }
   private layout() {
     const wide = Math.min(innerWidth - 20, 980), top = innerHeight <= 480 ? 70 : 88; this.area = { left: (innerWidth - wide) / 2, top, w: wide, h: Math.max(90, this.floor() - 12 - top) }

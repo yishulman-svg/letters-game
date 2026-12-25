@@ -3,7 +3,7 @@ import { answer, newItem } from '../src/learning/mastery'
 import { NUMBER_LINES } from '../src/numbers/content'
 import { answerOf, itemOf, options } from '../src/numbers/plan'
 import { bingoTasks, envelopeTasks, journey, sorted, spin, wheelFor } from '../src/numbers/rounds'
-import { stoneAt, STREET } from '../src/world/street'
+import { stoneAt, STREET } from '../src/world/stones'
 
 const seeded = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647
 const LEVELS = [1, 2, 3], SEEDS = Array.from({ length: 60 }, (_, i) => i * 7919 + 3)

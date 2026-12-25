@@ -11,13 +11,14 @@ export const mixed = <T>(xs: T[], rng: Rng = Math.random): T[] => { const a = [.
 const pairs = (as: number[], bs: (a: number) => number[], kind: Task['kind']): Task[] => as.flatMap(a => bs(a).map(b => ({ kind, a, b })))
 const count = (ns: number[]): Task[] => ns.map(a => ({ kind: 'count', a, b: 0 }))
 
-/** The answer. For `compare` it is the larger number; two sides are equal only when a sign is chosen. */
-export const answerOf = ({ kind, a, b }: Task): number => kind === 'count' ? a : kind === 'sub' ? a - b : kind === 'compare' ? Math.max(a, b) : a + b
-export const itemOf = ({ kind, a, b }: Task): string => kind === 'count' ? `n_${a}` : `n_${a}${{ add: '+', sub: '-', compare: '?', order: b > 0 ? '>' : '<' }[kind]}${kind === 'order' ? '' : b}`
+/** The answer. For `compare` it depends on what is asked: the larger number, the smaller one, or the sign (-1, 0, 1). */
+export const answerOf = ({ kind, a, b, ask }: Task): number => kind === 'count' ? a : kind === 'sub' ? a - b : kind === 'compare' ? ask === 'sign' ? Math.sign(a - b) : ask === 'less' ? Math.min(a, b) : Math.max(a, b) : a + b
+/** The name under which it is remembered. "Which has more", "which has less" and the sign are three different things to know. Two equal sides can only be a question about the sign. */
+export const itemOf = ({ kind, a, b, ask }: Task): string => kind === 'count' ? `n_${a}` : `n_${a}${{ add: '+', sub: '-', compare: '?', order: b > 0 ? '>' : '<' }[kind]}${kind === 'order' ? '' : b}${kind === 'compare' && ask && a !== b ? ask === 'less' ? 'L' : 'S' : ''}`
 export function taskOf(id: string): Task | null {
-  const m = /^n_(\d+)(?:([+\-?<>])(\d*))?$/.exec(id); if (!m) return null
+  const m = /^n_(\d+)(?:([+\-?<>])(\d*)([LS]?))?$/.exec(id); if (!m) return null
   const a = Number(m[1]), b = Number(m[3] || 0)
-  return !m[2] ? { kind: 'count', a, b: 0 } : m[2] === '<' || m[2] === '>' ? { kind: 'order', a, b: m[2] === '>' ? 1 : -1 } : { kind: ({ '+': 'add', '-': 'sub', '?': 'compare' } as const)[m[2] as '+' | '-' | '?'], a, b }
+  return !m[2] ? { kind: 'count', a, b: 0 } : m[2] === '<' || m[2] === '>' ? { kind: 'order', a, b: m[2] === '>' ? 1 : -1 } : m[2] === '?' ? { kind: 'compare', a, b, ...(a === b || m[4] === 'S' ? { ask: 'sign' as const } : m[4] ? { ask: 'less' as const } : {}) } : { kind: m[2] === '+' ? 'add' : 'sub', a, b }
 }
 
 /** Everything a stall may ask in a level. */
@@ -51,17 +52,31 @@ export function placesNear(n: number, rng: Rng = Math.random): number[] {
 }
 /** Nothing to work out: 4 + 0, 4 - 0, 4 - 4. One in a lesson is enough. */
 const easy = (t: Task) => (t.kind === 'add' || t.kind === 'sub') && (!t.a || !t.b || answerOf(t) === 0)
+/** What is asked about two numbers in a level: at first which side has more or less, and in the end which sign belongs there. */
+const asks = (t: Task, level: number, rng: Rng): Task => t.kind !== 'compare' || t.ask ? t : level === 3 ? { ...t, ask: 'sign' } : rng() < 0.5 ? { ...t, ask: 'less' } : t
+/** Whether a stall asks this in a level. Two equal sides belong to the level of the signs. */
+export function belongs(t: Task, stall: string, level: number): boolean {
+  const all = pool(stall, level), { ask, ...bare } = t
+  if (t.kind === 'compare' && t.a === t.b) return stall === 'scales' && level === 3 && all.some(x => x.a === t.a)
+  return (ask !== 'sign' || level === 3) && all.some(x => itemOf(x) === itemOf(bare))
+}
+/** Another exercise of the same kind and about the same size. After she looked at the objects she tries one more on her own. */
+export function alike(t: Task, stall: string, level: number, not: string[], rng: Rng = Math.random): Task | undefined {
+  const near = pool(stall, level).filter(x => x.kind === t.kind && !not.includes(itemOf({ ...x, ask: t.ask })) && itemOf(x) !== itemOf({ ...t, ask: undefined }))
+  const best = near.map(x => [Math.abs(x.a - t.a) + Math.abs(x.b - t.b) * 1.5 + rng() * 3, x] as const).sort((a, b) => a[0] - b[0])[0]
+  return best && { ...best[1], ...(t.ask ? { ask: t.ask } : {}) }
+}
 /** Exercises for one lesson: first what she missed and is due again, then others. Never the same answer twice in a row when it can be helped. */
 export function tasks(stall: string, level: number, n: number, p: Pick<Progress, 'items'>, today: string, rng: Rng = Math.random, not: string[] = []): Task[] {
-  const all = pool(stall, level), ids = new Set(all.map(itemOf)), out: Task[] = []
-  const due = dueItems(Object.values(p.items).filter(i => ids.has(i.id) && !not.includes(i.id)), today).slice(0, Math.ceil(n / 2)).map(i => taskOf(i.id)!)
-  const rest = mixed(all.filter(t => !not.includes(itemOf(t)) && !due.some(d => itemOf(d) === itemOf(t))), rng)
+  const all = pool(stall, level), out: Task[] = []
+  const due = dueItems(Object.values(p.items).filter(i => { const t = taskOf(i.id); return t && !not.includes(i.id) && belongs(t, stall, level) }), today).slice(0, Math.ceil(n / 2)).map(i => taskOf(i.id)!)
+  const rest = mixed(all.filter(t => !not.includes(itemOf(t)) && !due.some(d => d.kind === t.kind && d.a === t.a && d.b === t.b)), rng)
   for (const t of due) out.push(t)
   const same = new Set(all.map(t => t.kind)).size === 1 // else the kinds take turns
   while (out.length < n && rest.length) {
     const last = out[out.length - 1], turn = (t: Task) => !last || t.kind !== last.kind || same, fits = (t: Task) => !last || answerOf(t) !== answerOf(last), enough = out.some(easy)
     let i = rest.findIndex(t => turn(t) && fits(t) && !(enough && easy(t))); if (i < 0) i = Math.max(0, rest.findIndex(fits))
-    out.push(...rest.splice(i, 1))
+    out.push(asks(rest.splice(i, 1)[0], level, rng))
   }
   return out
 }
@@ -91,7 +106,7 @@ const whole = (ids: string[]): Line[] => { const text = ids.map(id => TEXT.get(i
 export const spoken = (n: number): Line[] => whole(sayNumber(n))
 const middle = ({ kind, a, b }: Task) => [...sayNumber(a), kind === 'add' ? 'op_plus' : 'op_minus', ...sayNumber(b)]
 /** The question, for an exercise shown in digits. */
-export const question = (t: Task): Line[] => t.kind === 'count' ? ['say_n_many'] : t.kind === 'compare' ? ['say_n_more'] : whole(t.kind === 'order' ? [t.b > 0 ? 'say_n_after' : 'say_n_before', ...sayNumber(t.a)] : ['say_n_sum', ...middle(t)])
+export const question = (t: Task): Line[] => t.kind === 'count' ? ['say_n_many'] : t.kind === 'compare' ? [t.ask === 'sign' ? 'say_n_sign' : t.ask === 'less' ? 'say_n_less' : 'say_n_more'] : whole(t.kind === 'order' ? [t.b > 0 ? 'say_n_after' : 'say_n_before', ...sayNumber(t.a)] : ['say_n_sum', ...middle(t)])
 /** The whole exercise with its answer. */
 export const solved = (t: Task): Line[] => t.kind === 'add' || t.kind === 'sub' ? whole([...middle(t), 'op_is', ...sayNumber(answerOf(t))]) : spoken(answerOf(t))
 /** As it is written, always from left to right. */

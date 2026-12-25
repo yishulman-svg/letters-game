@@ -25,9 +25,10 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   const id = place.id, key = KEYS[id], syl = soundOf(id), isEnd = id === 'ץ', [sx, sz] = place.stand
   const known = [...new Set([...progress.done, id])], solid = LETTERS.map(x => x.id).filter(x => progress.items[x] && isMastered(progress.items[x]))
   const level = l.level, steps: Step[] = level === 3 && progress.done.includes(id) ? ['trace', 'hunt', 'build'] : ['story', 'trace', 'hunt', 'build']
-  const { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
-  /** Letters she mixed up in this lesson. A mistake counts at once; knowing the letter counts only when the whole lesson went well. */
-  const slips = new Set<string>(); let words = true; const slip = (x: string) => { if (!slips.has(x)) { slips.add(x); learn(x, false) } }
+  const { add, every, check, wait, say, move, learn, attempt, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
+  /** The lesson as a whole counts once: any mistake in it is noted at once, and only a lesson without one shows that she knows the letter.
+   *  Another letter that she mixed up is noted as well. */
+  const whole = attempt(id), slips = new Set<string>([id]), slip = (x: string) => { whole.miss(); if (!slips.has(x)) { slips.add(x); learn(x, false) } }
   /** The story's object floats up and turns into the letter. */
   const morph = async (o: THREE.Object3D, hide = true) => {
     const from = o.position.clone(), size = o.scale.x, up = new THREE.Vector3(sx, 3.75, sz - 0.5), letter = makeLetter(id, place.tint)
@@ -71,7 +72,8 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   async function write() {
     screen.activity('trace', steps); void voice.say(['say_trace'], { signal })
     for (const guided of level < 3 ? [true, false] : [false]) { // in level 3 she writes without help
-      await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
+      const { arrows } = await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
+      if (arrows) whole.miss() // on her own she needed the arrows again
       await say([syl])
     }
     const last = FINALS[id]
@@ -149,14 +151,14 @@ export async function playPlace(l: Lesson): Promise<boolean> {
         await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); return voice.say([s], { signal }) }, wrong: x => { slip(q); void voice.say(['say_chose', soundOf(x), 'say_looking', hidden(s)], { signal }) } }); check()
       }
     }
-    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text, `word_${w.id}`); words = await buildWord(w, known, false, LEVELS[level - 1].extra) && words }
+    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text, `word_${w.id}`); await buildWord(w, known, false, LEVELS[level - 1].extra, whole.miss) }
     screen.clear()
   }
 
   try {
     world.gabiAt([sx - 1.1, sz + 1.5]); screen.tint(place.tint)
     if (steps.includes('story')) await story(); await write(); strike(); await hunt(); strike(); await read()
-    if (!slips.has(id) && words) learn(id, true)
+    whole.pass()
     const fresh = !progress.done.includes(id)
     if (fresh) progress.done.push(id)
     if (!progress.more.includes(levelKey(level, id))) progress.more.push(levelKey(level, id)); l.save()

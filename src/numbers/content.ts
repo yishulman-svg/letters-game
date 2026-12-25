@@ -1,6 +1,6 @@
 /** The world of numbers: ten stalls along a street of a hundred stones. Teaching content only, no 3D. */
 export type Kind = 'count' | 'add' | 'sub' | 'compare' | 'order'
-export interface Task { kind: Kind; a: number; /** the second number; for `order`, the step from a to the answer (1 or -1) */ b: number }
+export interface Task { kind: Kind; a: number; /** the second number; for `order`, the step from a to the answer (1 or -1) */ b: number; /** for `compare`: which side has more (when nothing is written here), which has less, or which sign belongs between them */ ask?: 'less' | 'sign' }
 /** One story: the spoken line, what happens in it, and with which objects. */
 export interface Tale { line: string; task: Task; thing: string }
 export interface Stall { id: string; /** on its sign */ face: string; name: string; tint: string; /** objects used in its exercises */ things: string[]; tales: Tale[] }

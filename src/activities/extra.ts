@@ -45,7 +45,7 @@ export async function playVowel(l: Setting, mark: Mark): Promise<boolean> {
     for (const [c, s] of show) await say([{ id: soundOfWear(c, mark.id === 'chataf' ? CHATAF.find(x => x[0] === s)![1] : mark.sound), text: wear(c, s) }])
     await wait(400)
 
-    screen.activity('hunt', VOWEL_STEPS); const go = attempt(id); let whole = true
+    screen.activity('hunt', VOWEL_STEPS); const go = attempt(id)
     for (const r of vowelRounds(mark, progress.done)) {
       void voice.say(['say_looking', asked(r.line, r.target)], { signal })
       await screen.choose(r.options.map(o => o.text), r.target, r.target, signal, {
@@ -57,8 +57,8 @@ export async function playVowel(l: Setting, mark: Mark): Promise<boolean> {
 
     screen.activity('build', VOWEL_STEPS); world.pose('idle')
     const words = rankWords(mark.words, () => 0, { items: progress.items, today, recent: progress.recent }).slice(0, 2)
-    for (const w of words) whole = await buildWord(w, progress.done) && whole
-    if (whole) go.pass()
+    for (const w of words) await buildWord(w, progress.done, false, 1, go.miss)
+    go.pass()
     return finish(l, id)
   } catch (e) { if (e instanceof Left || signal.aborted) return false; throw e } finally { strike(); screen.activity(null) }
 }
@@ -77,25 +77,25 @@ export async function playScript(l: Setting, letter: string, count = 1): Promise
   const { screen, voice, signal, world, progress } = l, { check, say, wait, attempt, strike, buildWord, today } = craft(l), id = `k${letter}`, name = `name_${KEYS[letter]}`
   const final = letter === 'צ' ? { shape: 'ץ', name: 'name_tzadi_sofit' } : FINALS[letter]
   try {
-    world.pose('idle'); screen.activity('story', SCRIPT_STEPS)
+    const go = attempt(id); world.pose('idle'); screen.activity('story', SCRIPT_STEPS)
     screen.meet([{ text: letter }, { text: letter, cls: 'ktav' }]); await say(['say_script', name]); await wait(900)
 
     screen.activity('trace', SCRIPT_STEPS); void voice.say(['say_trace'], { signal })
     for (const [shape, guided, sound] of [[letter, true, name], [letter, false, name], ...(final ? [[final.shape, true, final.name]] : [])] as [string, boolean, string][]) {
       if (shape !== letter) void voice.say(['say_final'], { signal })
-      await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check(); await say([sound])
+      const { arrows } = await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check(); if (arrows) go.miss(); await say([sound])
     }
     screen.clear(); world.pose('cheer'); await say(['yes_1'])
 
-    screen.activity('hunt', SCRIPT_STEPS); world.pose('idle'); const go = attempt(id); let whole = true
+    screen.activity('hunt', SCRIPT_STEPS); world.pose('idle')
     for (const toScript of [true, false]) {
       const ask = toScript ? 'say_find_script' : 'say_find_print'; void voice.say([ask], { signal })
       await screen.choose(scriptChoices(letter), letter, '', signal, { right: () => { voice.chime(2); return voice.say([name], { signal }) }, wrong: x => { go.miss(); void voice.say([`name_${KEYS[x]}`, ask], { signal }) } }, { start: letter, frame: toScript ? 'given' : 'given ktav', tiles: toScript ? 'ktav' : '' }); check()
     }
     screen.activity('build', SCRIPT_STEPS)
     const words = rankWords(scriptWords(letter), w => strip(w.text).length * 4, { items: progress.items, today, recent: progress.recent, kind: 'script_' }).slice(0, count)
-    for (const w of words) whole = await buildWord(w, progress.done, true) && whole
-    if (whole) go.pass()
+    for (const w of words) await buildWord(w, progress.done, true, 1, go.miss)
+    go.pass()
     return finish(l, id)
   } catch (e) { if (e instanceof Left || signal.aborted) return false; throw e } finally { strike(); screen.activity(null) }
 }
