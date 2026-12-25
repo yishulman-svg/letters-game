@@ -1,5 +1,5 @@
 // Writes recording-instructions.md: only the lines that still need a voice. Same text or same sound is asked for once.
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import recorded from '../src/content/recorded.json' with { type: 'json' }
 import same from '../src/content/same-sound.json' with { type: 'json' }
@@ -22,6 +22,36 @@ const REDO = ['end_vet'] // recorded, but too short
 const hint = l => SAY[l.id] ?? (l.id.startsWith('syl_') ? l.hint : undefined)
 const seen = new Set(LINES.filter(l => recorded.includes(l.id)).map(l => l.text)), todo = []
 for (const l of LINES) if (REDO.includes(l.id) || (!recorded.includes(l.id) && !same[l.id] && !seen.has(l.text))) { seen.add(l.text); todo.push(l) }
+if (process.argv[2] === 'new') { // only lines added after recording-instructions.md was sent
+  const sent = readFileSync('recording-instructions.md', 'utf8'), ls = todo.filter(l => !sent.includes('`' + l.id + '`'))
+  const NOTE = { say_find_letter: 'The sentence goes on into a letter name: the voice must **not drop** at the end', bingo_win: 'BIN-go! Happy', tab_games: 'mis-kha-KIM', lvl_1: 'ra-MA a-KHAT: tsli-LIM', lvl_2: 'ra-MA SHTA-yim: mi-LIM ktsa-ROT', lvl_3: 'ra-MA sha-LOSH: mi-LIM a-ru-KOT', lvl_4: 'ra-MA AR-ba: o-ti-YOT KTAV', say_mastered: 'ma-a-ta-FA shel sho-LE-tet', game_envelopes: 'hak-SHI-vi la-mi-LA u-mits-I o-TA' }
+  writeFileSync('recording-instructions-2.md', `# Voice files for עולם האותיות, part 2: levels, games and looking around
+
+**${ls.length} files.** They come **in addition** to the files in \`recording-instructions.md\`. Both lists can be sent together in one ZIP.
+
+- **Same voice as before:** Google Gemini TTS, voice "Sulafat", same model and settings.
+- WAV, 16-bit, mono, 24,000 Hz, or MP3 at 128 kbps or more. 0.1 to 0.3 seconds of silence before and after. Voice only, no music or echo.
+- One file per line, spoken once, named exactly as in the table.
+- Generate each line in its own request, and send only the Hebrew text as the words to speak, with its vowel marks.
+
+**Style prompt to send with every line:**
+
+> Speak in modern Israeli Hebrew, in a warm, calm and clear voice, to a six-year-old girl who is learning to read. Read the vowel marks exactly as written. Say only the text, once. Do not add, repeat or explain anything.
+
+In the notes, CAPITALS mark the stressed syllable, **kh** is ח or soft כ, and **ts** is צ.
+
+| File name | Text | Note |
+|---|---|---|
+${ls.map(l => `| \`${l.id}\` | ${l.text} | ${NOTE[l.id] ?? '-'} |`).join('\n')}
+
+## Check before you send
+
+- [ ] There are ${ls.length} files, and every name matches the table.
+- [ ] Every line is spoken once, with nothing added.
+- [ ] \`say_find_letter\` does not drop at the end.
+`)
+  console.log(ls.length, 'new files'); process.exit()
+}
 const FREE = /^(story|mark|say|yes)_/ // whole sentences: read as written
 const missing = todo.filter(l => !FREE.test(l.id) && !hint(l)); if (missing.length) throw new Error('no pronunciation: ' + missing.map(l => l.id))
 const part = (title, how, pick) => { const ls = todo.filter(pick); return `## ${title} (${ls.length})\n\n${how}\n\n| File name | Text | Pronunciation |\n|---|---|---|\n${ls.map(l => `| \`${l.id}\` | ${l.text} | ${hint(l) ?? '-'} |`).join('\n')}\n` }

@@ -368,7 +368,7 @@ async function start() {
 
   const timer = new THREE.Timer()
   timer.connect(document)
-  let frames = 0, since = performance.now()
+  let shadowEvery = 2, frames = 0, since = performance.now()
   renderer.setAnimationLoop(now => {
     timer.update(now)
     // Slower device: soften resolution first, then thin the grass.
@@ -377,6 +377,7 @@ async function start() {
       if (ms > 28 && ms < 150 && document.visibilityState === 'visible') { // slower than that is a paused tab, not a slow device
         if (ratio > 1) renderer.setPixelRatio(ratio = Math.max(1, ratio - 0.35))
         else if (lawns[0].mesh.count > 4000) for (const m of [...lawns.map(l => l.mesh), ...leaves]) m.count = Math.floor(m.count / 2)
+        else shadowEvery = 6
       }
       frames = 0; since = now
     }
@@ -384,7 +385,7 @@ async function start() {
     sky.time.value = calm ? 0 : t
     if (sails && !calm) sails.rotation.z = t * 0.35
     step(dt, t); mixer.update(dt)
-    renderer.shadowMap.needsUpdate = frames % 2 === 0
+    renderer.shadowMap.needsUpdate = frames % shadowEvery === 0
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
