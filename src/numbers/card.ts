@@ -83,8 +83,8 @@ export class SumCard {
   private tray: HTMLElement
   private help: HTMLButtonElement | null = null
   private wait: ((a: Answer) => void) | null = null
-  constructor(screen: Screen, private signal: AbortSignal) {
-    this.card = screen.open('sums'); this.eq = el('div', 'eq', this.card); this.eq.dir = 'ltr'; this.picture = el('div', 'picture', this.card); this.tray = el('div', 'tiles', this.card)
+  constructor(screen: Screen, private signal: AbortSignal, cls = '') {
+    this.card = screen.open(`sums ${cls}`); this.eq = el('div', 'eq', this.card); this.eq.dir = 'ltr'; this.picture = el('div', 'picture', this.card); this.tray = el('div', 'tiles', this.card)
     this.eq.hidden = this.picture.hidden = this.tray.hidden = true
   }
   /** The upper edge of the card on the screen. */

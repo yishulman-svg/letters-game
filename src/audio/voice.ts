@@ -61,7 +61,7 @@ export class Voice {
   async say(lines: Line[], o: SayOptions = {}): Promise<void> {
     const all = lines.map((l): Spoken => typeof l === 'string' ? { id: vary(l) } : { ...l, id: vary(l.id) }), ids = all.map(l => l.id), text = (i: number) => (all[i].text ?? TEXT.get(ids[i])!).normalize('NFC')
     this.stop?.()
-    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = all
+    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('tale_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = all
     let live = true
     const end = () => { live = false }
     this.stop = end

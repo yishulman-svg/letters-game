@@ -156,4 +156,5 @@ A second world, reached through a gate in the city wall or the chooser's numbers
 - **Mistakes:** no failure sound and no clock. The objects show the exercise, they are counted aloud, and she tries again. The exercise comes back on a later day.
 - **Unread writing** is not a mistake. After three unread tries she chooses the answer instead.
 - **Direction:** exercises, answers and number lines run from left to right inside the Hebrew page.
-- **Status:** apples, bakery, baskets and doves can be played. Scales, crates, flowers, ice cream, store and train stand in the street and open in later stages.
+- **Games** (level taken from the numbers world): the path of a hundred (a wheel, then she walks and counts on from the stone she stands on), bingo of exercises, and two envelopes, "practice" and "mastered". Logic in `src/numbers/rounds.ts`, play in `src/numbers/games.ts`.
+- **Status:** all ten stalls and the three games can be played.

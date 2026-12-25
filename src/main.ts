@@ -10,6 +10,7 @@ import type { Actor, World } from './activities/craft'
 import { markOf, playScript, playVowel } from './activities/extra'
 import { playPlace } from './activities/flow'
 import { playGame, type Game } from './activities/games'
+import { isNumberGame, playNumberGame } from './numbers/games'
 import { Voice, type Settings } from './audio/voice'
 import { CAST } from './world/cast'
 import { giftsFor, LEVELS, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
@@ -33,7 +34,7 @@ import { shortest, touches, View, VILLAGE_VIEW } from './world/view'
 import { LEVEL_NAMES, OPEN, STALLS } from './numbers/content'
 import { coloured, nextStall, starsAt } from './numbers/plan'
 import { playStall } from './numbers/flow'
-import { HOME_GATE, makeStreet, STALL_PLACES, STREET, stoneNear, type Street } from './world/street'
+import { HOME_GATE, makeStreet, STALL_PLACES, STREET, stoneAt, stoneNear, type Street } from './world/street'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const note = document.querySelector<HTMLElement>('#note')!
@@ -149,7 +150,7 @@ async function start() {
   let choosing = false, snap = false, gabiPath: Point[] = [], think = 0
   let ready = false, lesson: AbortController | null = null, left: Place | undefined, pose: { name: string; face?: Point } | null = null, gabiSpot: Point | null = null, shared = false
   const keys = new Set<string>()
-  let path: Point[] = [], moved = false
+  let path: Point[] = [], moved = false, /** set while a game walks her somewhere */ strolled: (() => void) | null = null
   const goTo = (p: Point) => {
     path = town.walk.route([her.position.x, her.position.z], p)
     const end = path[path.length - 1]
@@ -219,6 +220,7 @@ async function start() {
   const stage: World = {
     scene, camera, ticks: new Set(), load: person,
     pose: (name, face) => { pose = { name, face } }, gabiAt: p => { gabiSpot = p; think = 0 },
+    walk: (p, signal) => new Promise(done => { if (signal.aborted) return done(); strolled = done; path = [p]; signal.addEventListener('abort', () => { path = []; strolled = null; done() }, { once: true }) }),
   }
   const save = () => { const r = keeper?.save() ?? 'failed'; if (r === 'old') location.reload(); else kept = r === 'ok' }
   // The game is open in another tab as well: take in what was learned there, or start over if a parent chose that.
@@ -296,9 +298,11 @@ async function start() {
   const LETTER_IDS = PLACES.map(p => p.id)
   /** The Kotel stays a quiet place: lessons and games chosen there open back in the middle of the village. */
   const leaveKotel = async () => { if (town === letters && her.position.z < -12.5) await travel({ stand: [0, 0.5] }) }
-  const play = async (game: Game) => {
+  const play = async (game: string) => {
+    // The path of a hundred is played on the street itself.
+    if (game === 'track') { const stand = stoneAt(1); if (town === letters ? !(await cross({ ...HOME_GATE, stand })) : !(await travel({ stand }))) return }
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
-    const how = await teach(signal => playGame({ world: stage, voice, screen, progress, save, signal, at }, game))
+    const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; return isNumberGame(game) ? playNumberGame(setting, game) : playGame(setting, game as Game) })
     if (how === 'failed') return
     if (how === 'left') return void voice.say([town.ask])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
@@ -310,7 +314,7 @@ async function start() {
       reset: () => { if (storage && !startOver(storage)) return false; location.reload(); return true },
     })
   }
-  const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
+  const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['track', 'מַסְלוּל הַמֵּאָה'], ['nbingo', 'בִּינְגוֹ תַּרְגִּילִים'], ['nenvelopes', 'מַעַטְפוֹת תַּרְגִּילִים'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
   const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
   screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) void (p === town.gate ? cross() : arrive(p)) }
@@ -348,7 +352,7 @@ async function start() {
       if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((town === letters || await cross(p)) && (isHere(p) || await waitFor(south)) && await travel(p)) wanted = p })() }
       else if (tab === 'numbers') void (async () => { const there = STALL_PLACES.find(p => p.id === id)!; if ((town !== letters || await cross(there)) && await travel(there)) wanted = there })().catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
       else if (id === 'corner') void (async () => (town === letters || await cross()) && travel(CORNER))().then(there => { if (there) void voice.say(['say_corner']) })
-      else if (tab === 'games') void play(id as Game); else void study(tab, id)
+      else if (tab === 'games') void play(id).catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') }); else void study(tab, id)
     }, t => openMap(t), {
       ...(tab === 'numbers' ? {
         levels: LEVEL_NAMES, level: progress.numbers, hint: progress.numbers < 3 && OPEN.every(id => starsAt(progress, id).includes(progress.numbers)) ? progress.numbers + 1 : null,
@@ -390,8 +394,8 @@ async function start() {
     for (const k of keys) { vx += ARROWS[k][0]; vz += ARROWS[k][1] }
     if (vx || vz) { [vx, vz] = view.toWorld(vx, vz); if (view.top) { view.pan(vx * dt * 14, vz * dt * 14); vx = vz = 0 } }
     const p = her.position, before: Point = [p.x, p.z]
-    if (lesson) { /* she stays for the lesson */ }
-    else if (vx || vz) {
+    if (lesson && !strolled) { /* she stays for the lesson */ }
+    else if (!lesson && (vx || vz)) {
       const n = SPEED * dt / Math.hypot(vx, vz);
       [p.x, p.z] = town.walk.slide(before, vx * n, vz * n); marker.visible = false
     } else {
@@ -400,11 +404,11 @@ async function start() {
         const dx = path[0][0] - p.x, dz = path[0][1] - p.z, d = Math.hypot(dx, dz)
         if (d <= left) { [p.x, p.z] = path.shift()!; left -= d } else { p.x += dx / d * left; p.z += dz / d * left; left = 0 }
       }
-      if (!path.length) marker.visible = false
+      if (!path.length) { marker.visible = false; const f = strolled; strolled = null; f?.() }
     }
     const dx = p.x - before[0], dz = p.z - before[1], walking = Math.hypot(dx, dz) > 1e-4
     if (walking && !lesson) pose = null
-    act(pose?.name ?? (walking ? 'walk' : 'idle'))
+    act(walking ? 'walk' : pose?.name ?? 'idle')
     actions.walk.timeScale = 1.45
     if (walking) {
       her.rotation.y = turn(her.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * 12))
@@ -452,7 +456,7 @@ async function start() {
     herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
     for (const f of [...stage.ticks]) f(dt, t)
-    street?.step(town === letters || lesson ? null : stoneNear(p.x, p.z), dt, calm)
+    street?.step(town === letters ? null : stoneNear(p.x, p.z), dt, calm)
     for (const s of town.signs) {
       const place = s.userData.place, isNext = place === next, near = placeAt(p.x, p.z) === place
       // A sign standing between the camera and her steps aside.

@@ -21,6 +21,11 @@ export const PAGES: Page[] = [
     { icon: mark('★', 'star'), line: 'help_level' },
     ...[1, 2, 3, 4].map(n => ({ icon: mark('★'.repeat(n), 'star'), line: `lvl_${n}` })),
   ] },
+  { title: 'וּמָה עִם מִסְפָּרִים?', rows: [
+    { icon: mark('123', 'sign small'), line: 'say_n_gate' },
+    ...[1, 2, 3].map(n => ({ icon: mark('★'.repeat(n), 'star'), line: `nlvl_${n}` })),
+    { icon: svg('do'), line: 'help_things' },
+  ] },
   { title: 'בְּתוֹךְ הַשִּׁעוּר', rows: [
     { icon: svg('ear'), line: 'help_ear' },
     { icon: svg('close'), line: 'help_exit' },

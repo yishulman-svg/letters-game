@@ -3,7 +3,9 @@ import { MARKS } from '../content/vowels'
 import { plainWord } from '../activities/games'
 import { LEVELS, starsOf } from '../learning/levels'
 import { isMastered } from '../learning/mastery'
-import { OPEN, STALLS } from '../numbers/content'
+import { strip } from '../learning/hebrew'
+import { LEVEL_NAMES, OPEN, STALLS } from '../numbers/content'
+import { sorted } from '../numbers/rounds'
 import { starsAt, taskOf, written } from '../numbers/plan'
 import type { Progress } from '../learning/store'
 import type { Settings } from '../audio/voice'
@@ -40,7 +42,13 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   }
   node('p', 'העיגולים מראים אילו רמות הושלמו: צלילים, מילים קצרות, מילים ארוכות, כתב.', letters, 'small')
   const sums = node('section', '', page), stalls = STALLS.filter(s => OPEN.includes(s.id)); node('h3', `מספרים: ${stalls.filter(s => starsAt(p, s.id).length).length} מתוך ${stalls.length} דוכנים`, sums)
-  for (const s of stalls) { const stars = starsAt(p, s.id); node('p', `${stars.length ? '●' : '○'} ${s.name}${stars.length ? `: רמות ${stars.join(', ')}` : ''}`, sums) }
+  const rows = node('div', '', sums, 'letters stalls'), sheet = sorted(p.items)
+  for (const s of stalls) {
+    const stars = starsAt(p, s.id), d = node('span', '', rows, stars.length ? 'yes' : ''), name = strip(s.name).replace('חבור', 'חיבור').replace('חסור', 'חיסור'); node('b', s.face, d).dir = 'ltr'; node('small', name, d); node('i', LEVEL_NAMES.map((_, i) => stars.includes(i + 1) ? '●' : '○').join(''), d)
+    d.setAttribute('aria-label', `${name}: ${stars.length ? `רמות ${stars.join(', ')}` : 'עוד לא התחילה'}`)
+  }
+  node('p', `העיגולים מראים אילו רמות הושלמו: ${LEVEL_NAMES.map(strip).join(', ')}.`, sums, 'small')
+  if (sheet.practise + sheet.mastered) node('p', `תרגילי חיבור וחיסור: ${sheet.practise} בתרגול, ${sheet.mastered} בשליטה.`, sums)
   const list = (title: string, ids: string[], none: string) => { const c = node('section', '', page); node('h3', title, c); node('p', ids.length ? ids.slice(0, 24).map(itemName).join(' · ') + (ids.length > 24 ? ` ועוד ${ids.length - 24}` : '') : none, c) }
   list('כדאי לתרגל', s.practise.map(i => i.id), 'אין כרגע. כל מה שתורגל נענה נכון.')
   list('בדרך לשליטה', s.growing.map(i => i.id), 'עוד אין.')

@@ -14,6 +14,9 @@ const ICON: Record<string, string> = {
   bingo: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<rect x="${2.5 + (i % 3) * 6.6}" y="${2.5 + Math.floor(i / 3) * 6.6}" width="5.6" height="5.6" rx="1.5" fill="${[2, 4, 6].includes(i) ? '#ff8a1f' : '#c9bde0'}"/>`).join(''),
   bridge: '<path d="M2 17h20" stroke="#8a5230" stroke-width="2.6" stroke-linecap="round"/><path d="M2 8q10 9 20 0M6 11v6M10 13v4M14 13v4M18 11v6" fill="none" stroke="#19b5a5" stroke-width="1.8"/>',
   candles: '<path d="M3 17h18M12 17v4M8 21h8" stroke="#d9a520" stroke-width="2.2" stroke-linecap="round"/><path d="M5 17v-6M8.5 17v-6M12 17V8M15.5 17v-6M19 17v-6" stroke="#3f7df5" stroke-width="2"/><g fill="#ffb52e"><circle cx="5" cy="8.5" r="1.5"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="12" cy="5.5" r="1.7"/><circle cx="15.5" cy="8.5" r="1.5"/><circle cx="19" cy="8.5" r="1.5"/></g>',
+  track: '<rect x="1.500" y="14" width="5.800" height="6" rx="1.500" fill="#ff8a1f"/><rect x="9.100" y="14" width="5.800" height="6" rx="1.500" fill="#f2b705"/><rect x="16.700" y="14" width="5.800" height="6" rx="1.500" fill="#19b56b"/><path d="M19.600 14V3" stroke="#8a5230" stroke-width="1.800" stroke-linecap="round"/><path d="M19.600 3L12 5.600l7.600 2.600z" fill="#e8407f"/>',
+  nbingo: [0, 1, 2, 3].map(i => `<rect x="${2 + (i % 2) * 10.4}" y="${2 + (i >> 1) * 10.4}" width="9.600" height="9.600" rx="2.400" fill="${['#7c4dff', '#19b5a5', '#ff8a1f', '#e8407f'][i]}"/>`).join('') + '<path d="M6.800 4.300v5M4.300 6.800h5M14.700 6.800h5M4.600 17.200h4.400M6.800 15v4.400M15 16h4.400M15 18.600h4.400" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/>',
+  nenvelopes: '<rect x="2" y="5" width="20" height="14" rx="2.500" fill="#ffe0b0"/><path d="M3 6.500l9 7 9-7" fill="none" stroke="#ff8a1f" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.500" r="5" fill="#ff8a1f"/><path d="M12 11v5M9.500 13.500h5" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>',
   corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
   help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
@@ -121,8 +124,9 @@ export class Screen {
   /** An empty page inside the chooser's frame. */
   page(cls: string): HTMLElement { const c = this.open(cls); this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור'); return c }
   /** Nine squares; the middle one is a gift and already marked. */
-  board(cells: string[], signal: AbortSignal) {
-    const card = this.open('bingo'), all = cells.map((c, i) => { const b = button('cell', c || 'מתנה', c || svg('corner'), card); b.onclick = () => { const f = waiting; waiting = null; f?.(i) }; if (!c) { b.classList.add('on'); b.disabled = true } return b })
+  board(cells: string[], signal: AbortSignal, /** the question, above the squares */ head?: HTMLElement) {
+    const card = this.open(head ? 'bingo headed' : 'bingo'); if (head) card.append(head)
+    const all = cells.map((c, i) => { const b = button('cell', c || 'מתנה', c || svg('corner'), card); b.onclick = () => { const f = waiting; waiting = null; f?.(i) }; if (!c) { b.classList.add('on'); b.disabled = true } return b })
     let waiting: ((i: number) => void) | null = null
     signal.addEventListener('abort', () => waiting?.(-1), { once: true })
     return {

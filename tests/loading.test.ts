@@ -4,7 +4,7 @@ import { craft, Left, type Actor, type Setting } from '../src/activities/craft'
 import { emptyProgress } from '../src/learning/store'
 import { Later, within } from '../src/world/fetching'
 
-const setting = (load: () => Promise<Actor>, signal: AbortSignal, over: Partial<Setting> = {}): Setting => ({ world: { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ticks: new Set(), load, pose() {}, gabiAt() {} }, voice: {} as Setting['voice'], screen: {} as Setting['screen'], progress: emptyProgress(), save() {}, signal, at: [0, 0], ...over })
+const setting = (load: () => Promise<Actor>, signal: AbortSignal, over: Partial<Setting> = {}): Setting => ({ world: { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ticks: new Set(), load, pose() {}, gabiAt() {}, async walk() {} }, voice: {} as Setting['voice'], screen: {} as Setting['screen'], progress: emptyProgress(), save() {}, signal, at: [0, 0], ...over })
 describe('leaving and loading', () => {
   it('leaving stops waiting for a figure, and a late answer changes nothing', async () => {
     let arrive!: (a: Actor) => void; const stop = new AbortController(), s = setting(() => new Promise(r => { arrive = r }), stop.signal), acted = vi.fn()

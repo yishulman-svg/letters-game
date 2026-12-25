@@ -18,6 +18,8 @@ export interface World {
   /** her pose while she is busy; null = normal */
   pose(name: string, faceTo?: Point): void
   gabiAt(p: Point): void
+  /** she walks straight there, also during a lesson */
+  walk(p: Point, signal: AbortSignal): Promise<void>
 }
 export interface Setting { world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; /** where she stands */ at: Point }
 export class Left extends Error {}
