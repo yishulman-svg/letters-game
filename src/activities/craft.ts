@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Voice } from '../audio/voice'
+import type { Line, Voice } from '../audio/voice'
 import type { Word } from '../content/words'
 import { clusters, strip } from '../learning/hebrew'
 import { answer, dayKey, newItem } from '../learning/mastery'
@@ -32,7 +32,7 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   const every = (f: (dt: number, t: number) => void) => { ticks.push(f); world.ticks.add(f) }
   const check = () => { if (signal.aborted) throw new Left() }
   const wait = async (ms: number) => { await new Promise<void>(r => { const t = setTimeout(r, ms); signal.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true }) }); check() }
-  const say = async (ids: string[], at?: [number, () => void]) => { await voice.say(ids, { signal, at }); check() }
+  const say = async (ids: Line[], at?: [number, () => void]) => { await voice.say(ids, { signal, at }); check() }
   const move = (ms: number, f: (k: number) => void) => new Promise<void>(done => {
     if (signal.aborted) return done()
     let n = 0
@@ -51,11 +51,13 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   async function alive(word: string, text: string, script = false) {
     screen.word(text, script); world.pose('cheer'); voice.chime(5)
     const who = WORD_PEOPLE, what = WORD_THINGS
-    if (who[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const a = await person(who[word], 1.75, 0.3, 2.4); a.object.userData.guest = true; void wait(1900).then(() => a.act('cheer'), () => {}) }
-    else if (what[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const o = thing(what[word], 0.01, 1.3, 1.6, 0.6); o.userData.guest = true; every((_, t) => { o.rotation.y = Math.sin(t) * 0.5; o.position.y = 1.6 + Math.sin(t * 2) * 0.08 }); await move(700, k => o.scale.setScalar(Math.max(0.01, bounce(k) * 0.7))) }
+    // The picture of the word before leaves first, also when this word has none.
+    for (const p of props.filter(p => p.userData.guest)) { p.userData.tick && world.ticks.delete(p.userData.tick); p.removeFromParent(); props.splice(props.indexOf(p), 1); scrap(p) }
+    if (who[word]) { const a = await person(who[word], 1.75, 0.3, 2.4); a.object.userData.guest = true; void wait(1900).then(() => a.act('cheer'), () => {}) }
+    else if (what[word]) { const o = thing(what[word], 0.01, 1.3, 1.6, 0.6); o.userData.guest = true; every(o.userData.tick = (_: number, t: number) => { o.rotation.y = Math.sin(t) * 0.5; o.position.y = 1.6 + Math.sin(t * 2) * 0.08 }); await move(700, k => o.scale.setScalar(Math.max(0.01, bounce(k) * 0.7))) }
     check()
   }
-  const strike = () => { for (const p of props.splice(0)) p.removeFromParent(); for (const f of ticks.splice(0)) world.ticks.delete(f) }
+  const strike = () => { for (const p of props.splice(0)) { p.removeFromParent(); scrap(p) } for (const f of ticks.splice(0)) world.ticks.delete(f) }
 
   /** Build a word from its pieces, hear it, and see it come to life. `script` shows the pieces in handwriting. */
   async function buildWord(w: Word, known: string[], script = false, extra = 1) {
@@ -63,14 +65,19 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     progress.recent = [...progress.recent.filter(x => x !== w.id), w.id].slice(-12); save()
     void voice.say([script ? 'say_script_word' : 'say_build', line], { signal })
     await screen.build(pieces, script ? mixed(pieces) : wordTiles(w.text, known, Math.random, extra), signal, {
-      right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([s], { signal }); else { voice.hush(); voice.chime(i) } },
+      right: i => { const s = script ? null : pieceSound(pieces[i]); if (s) void voice.say([{ id: s, text: pieces[i] }], { signal }); else { voice.hush(); voice.chime(i) } },
       wrong: () => { clean = false; void voice.say(['say_again', line], { signal }) },
     }, script ? w.text : undefined); check()
-    if (!script) for (let i = 0; i < pieces.length; i++) { screen.light(i); const s = pieceSound(pieces[i]); if (s) await say([s]); else await wait(350) }
+    if (!script) for (let i = 0; i < pieces.length; i++) { screen.light(i); const s = pieceSound(pieces[i]); if (s) await say([{ id: s, text: pieces[i] }]); else await wait(350) }
     screen.light(-1); await say([line]); learn(script ? `script_${w.id}` : line, clean)
     await alive(w.id, w.text, script); await say([line, 'yes_1'])
   }
   return { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today }
+}
+/** Frees the memory of shapes made for one lesson only. People are kept and used again. */
+export function scrap(o: THREE.Object3D) {
+  const mine: THREE.Object3D[] = []; o.traverse(x => { mine.push(x) }); if (mine.some(x => (x as THREE.SkinnedMesh).isSkinnedMesh)) return
+  for (const x of mine) if (x.userData.own) { const m = x as THREE.Mesh; m.geometry.dispose(); for (const k of [m.material].flat()) k.dispose() }
 }
 /** Shuffled, but never already solved. */
 const mixed = (xs: string[]): string[] => { for (let n = 0; n < 8; n++) { const s = shuffle(xs); if (s.join() !== xs.join()) return s } return [...xs].reverse() }

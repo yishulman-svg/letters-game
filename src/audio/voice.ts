@@ -28,6 +28,11 @@ export function vary(id: string, rng: () => number = Math.random, recordedOnly =
 }
 
 
+/** A line to speak. `text` is what the caption shows when the same recording serves another spelling (לַ and לָ).
+ *  `secret` marks the answer to a listening question: it is shown only when nothing can be heard. */
+export interface Spoken { id: string; text?: string; secret?: boolean }
+export type Line = string | Spoken
+export const asked = (id: string, text?: string): Spoken => ({ id, text, secret: true })
 export interface Settings { volume: number; /** let the device read lines that have no recording */ spare: boolean }
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
@@ -36,7 +41,7 @@ export class Voice {
   private el = new Audio()
   private files = new Map<string, string>()
   private stop: (() => void) | null = null
-  private last: string[] = []
+  private last: Line[] = []
   private ctx: AudioContext | null = null
   private set: Settings = { volume: 1, spare: true }
   settings(s: Settings) { this.set = s; this.el.volume = s.volume; this.el.muted = s.volume === 0 }
@@ -53,18 +58,18 @@ export class Voice {
     }))
   }
   /** Starts at once (no waiting first), so it also works directly inside a tap. A new call replaces the old one. */
-  async say(lines: string[], o: SayOptions = {}): Promise<void> {
-    const ids = lines.map(id => vary(id))
+  async say(lines: Line[], o: SayOptions = {}): Promise<void> {
+    const all = lines.map((l): Spoken => typeof l === 'string' ? { id: vary(l) } : { ...l, id: vary(l.id) }), ids = all.map(l => l.id), text = (i: number) => (all[i].text ?? TEXT.get(ids[i])!).normalize('NFC')
     this.stop?.()
-    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = ids
+    if (ids.some(id => id.startsWith('say_') || id.startsWith('story_') || id.startsWith('mark_') || id.startsWith('game_') || id.startsWith('word_') && ids.length === 1)) this.last = all
     let live = true
     const end = () => { live = false }
     this.stop = end
     // A sentence that leads into a sound is shown together with it.
     for (let i = 0; i < ids.length && live; i++) {
       if (o.signal?.aborted) break
-      const joined = i > 0 && ids[i - 1].startsWith('say_') && /[^.!?]$/.test(TEXT.get(ids[i - 1])!) ? `${TEXT.get(ids[i - 1])} ${TEXT.get(ids[i])}` : TEXT.get(ids[i])!
-      await this.one(ids[i], joined, o, i === 0)
+      const joined = i > 0 && ids[i - 1].startsWith('say_') && /[^.!?]$/.test(TEXT.get(ids[i - 1])!) ? TEXT.get(ids[i - 1])! : ''
+      await this.one(ids[i], `${joined} ${text(i)}`.trim(), o, i === 0, all[i].secret ? joined || null : undefined)
       if (this.stop !== end) live = false
     }
     if (this.stop === end) this.stop = null
@@ -72,7 +77,8 @@ export class Voice {
   repeat() { if (this.last.length && !this.stop) void this.say(this.last) }
   hush() { this.stop?.(); this.stop = null; this.el.pause(); synth?.cancel() }
 
-  private one(id: string, text: string, o: SayOptions, first: boolean): Promise<void> {
+  /** `cover` is shown in place of the answer for as long as it can be heard; null leaves the caption as it is. */
+  private one(id: string, text: string, o: SayOptions, first: boolean, cover?: string | null): Promise<void> {
     const parts = text.length > 60 ? text.split(/(?<=[.!?])\s+/) : [text], total = parts.join('').length
     let shown = -1, marked = first && o.at ? false : true
     const progress = (k: number) => {
@@ -81,7 +87,8 @@ export class Voice {
       if (n !== shown) this.show(parts[shown = n])
       if (!marked && k >= o.at![0]) { marked = true; o.at![1]() }
     }
-    progress(0)
+    let covered = cover !== undefined && !!fileFor(id) && this.set.volume > 0
+    if (covered) { if (cover) this.show(cover) } else progress(0)
     return new Promise(done => {
       const el = this.el, quiet = 900 + text.length * 75
       let spent = 0, before = performance.now(), silent = false, speech: SpeechSynthesisUtterance | null = null, over = false
@@ -102,7 +109,9 @@ export class Voice {
         const now = performance.now(), d = el.duration
         if (!document.hidden) spent += Math.min(1500, now - before)
         before = now
-        if (silent) { progress(Math.min(1, spent / quiet)); if (spent > (speech ? quiet * 2.5 + 2500 : quiet)) finish() }
+        if (silent) covered = false
+        if (covered) { if (spent > (d ? d * 1000 : 6000) + 4000) finish() }
+        else if (silent) { progress(Math.min(1, spent / quiet)); if (spent > (speech ? quiet * 2.5 + 2500 : quiet)) finish() }
         else { if (d) progress(el.currentTime / d); if (spent > (d ? d * 1000 : 6000) + 4000) finish() } // never leave her stuck
       }, 60)
       o.signal?.addEventListener('abort', cut)

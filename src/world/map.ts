@@ -31,6 +31,8 @@ export const KOTEL = { node: 'kotel', stand: [12, -16.6] as Point }
 /** Everything south of here is loaded just after the game opens. */
 export const SOUTH = 15
 export const nextPlace = (done: string[]): Place | undefined => PLACES.find(p => !done.includes(p.id))
+/** Where Gabi leads: first the grey places, and when all have their colour, the ones not yet played in her level. */
+export const leadTo = (done: string[], played: (id: string) => boolean): Place | undefined => nextPlace(done) ?? PLACES.find(p => !played(p.id))
 export const placeAt = (x: number, z: number): Place | undefined => PLACES.find(p => Math.hypot(x - p.stand[0], z - p.stand[1]) < 1.5)
 
 /** Solid boxes [x0, z0, x1, z1, height]. */

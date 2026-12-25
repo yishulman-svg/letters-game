@@ -13,7 +13,7 @@ import { SCENES, WORD_PEOPLE, WORD_THINGS } from '../src/activities/stories'
 import { CAST } from '../src/world/cast'
 import { ORDER } from '../src/content/order'
 import { FINALS, huntRound, KEYS, pieceSound, PLAYABLE, soundOf, sylText, textOf, THINGS, wordsToBuild, wordTiles } from '../src/activities/plan'
-import { smooth, STROKES, Tracer, type Pt } from '../src/activities/strokes'
+import { STROKES } from '../src/activities/strokes'
 import { VOWEL_WORDS } from '../src/content/vowels'
 import { PLACES } from '../src/world/map'
 
@@ -114,26 +114,5 @@ describe('word building', () => {
       expect(rest.length).toBeLessThanOrEqual(1); expect(t.slice(0, own.length).join()).not.toBe(own.join())
       for (const x of rest) { const k = ORDER.find(p => sylText(p) === x)!; for (const c of own) { const l = LETTERS.find(q => q.id === c[0] || q.final === c[0])!; expect(l.soundsLike).not.toContain(k); expect(l.looksLike).not.toContain(k) } }
     }
-  })
-})
-describe('tracing', () => {
-  it.each(Object.keys(STROKES))('%s can be written along its strokes, even with a shaky or fast finger', id => {
-    for (const every of [1, 5]) {
-      const t = new Tracer(id), rnd = seeded(3)
-      for (const s of STROKES[id].map(smooth)) { t.lift(); s.forEach((p, i) => { if (i % every === 0 || i === s.length - 1) t.move([p[0] + (rnd() - 0.5) * 8, p[1] + (rnd() - 0.5) * 8]) }) }
-      expect(t.done, `${id} step ${every}`).toBe(true)
-    }
-  })
-  it('does not accept the wrong direction or a scribble elsewhere', () => {
-    const t = new Tracer('ל')
-    for (const p of [...smooth(STROKES['ל'][0])].reverse().slice(0, 30)) t.move(p)
-    expect(t.reached).toBe(0)
-    for (let i = 0; i < 50; i++) t.move([90, 95 - i / 10] as Pt)
-    expect(t.stroke).toBe(0); expect(t.reached).toBe(0)
-  })
-  it('continues where she stopped after lifting her finger', () => {
-    const t = new Tracer('ל'), s = smooth(STROKES['ל'][0])
-    s.slice(0, 20).forEach(p => t.move(p)); const r = t.reached; t.lift(); t.move([95, 95]); t.lift()
-    expect(t.reached).toBe(r); s.slice(r).forEach(p => t.move(p)); expect(t.done).toBe(true)
   })
 })

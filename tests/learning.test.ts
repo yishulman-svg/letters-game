@@ -72,7 +72,7 @@ describe('store', () => {
   it('round-trips', () => {
     let v: string | null = null
     const s = { getItem: () => v, setItem: (_: string, x: string) => { v = x } }
-    const p = { ...emptyProgress(), done: ['ב'], items: { aba: answer(newItem('aba'), true, '2026-12-25') } }
+    const p = { ...emptyProgress(), done: ['ב'], more: ['2ב'], items: { aba: answer(newItem('aba'), true, '2026-12-25') } }
     expect(saveProgress(p, s)).toBe(true); expect(loadProgress(s)).toEqual(p)
   })
 })

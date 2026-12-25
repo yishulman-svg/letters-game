@@ -9,7 +9,7 @@ await document.fonts.load('80px "Gveret Levin"', 'א')
 ids.forEach((id, i) => {
   x.setTransform(S / 116, 0, 0, S / 116, (i % cols) * S + 28, Math.floor(i / cols) * S + 28)
   x.lineWidth = .2; x.font = '4px sans-serif'; x.textAlign = 'center'
-  for (let g = 0; g <= 100; g += 10) { x.strokeStyle = g % 50 ? '#ccd' : '#88a'; x.beginPath(); x.moveTo(g, 0); x.lineTo(g, 100); x.moveTo(0, g); x.lineTo(100, g); x.stroke(); x.fillStyle = '#669'; if (g % 20 === 0) { x.fillText(g, g, -2); x.fillText(g, -4, g + 1) } }
+  for (let g = 0; g <= 100; g += 20) { x.strokeStyle = g % 50 ? '#ccd' : '#88a'; x.beginPath(); x.moveTo(g, 0); x.lineTo(g, 100); x.moveTo(0, g); x.lineTo(100, g); x.stroke(); x.fillStyle = '#669'; if (g % 20 === 0) { x.fillText(g, g, -2); x.fillText(g, -4, g + 1) } }
   const b = SCRIPT_BOX; x.font = `${b.size}px "Gveret Levin"`; x.fillStyle = '#2b214066'; x.fillText(id, 50, b.base)
   ;(SCRIPT[id] ?? []).map(smooth).forEach((s, n) => { x.beginPath(); s.forEach((p, k) => k ? x.lineTo(...p) : x.moveTo(...p)); x.strokeStyle = ['#e8403f', '#3f7df5', '#19b56b'][n]; x.lineWidth = 1.6; x.stroke(); x.beginPath(); x.arc(...s[0], 2.4, 0, 7); x.fillStyle = x.strokeStyle; x.fill() })
 }); document.title = 'ready'

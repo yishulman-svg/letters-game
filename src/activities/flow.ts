@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { LETTERS } from '../content/letters'
-import type { Voice } from '../audio/voice'
+import { asked as hidden, type Voice } from '../audio/voice'
 import { pickChoices } from '../learning/choices'
 import { isMastered } from '../learning/mastery'
 import type { Progress } from '../learning/store'
@@ -10,7 +10,8 @@ import { bounce, craft, ease, Left, type World } from './craft'
 import { makeLetter, makeThing } from '../world/things'
 import { LEVELS, levelKey } from '../learning/levels'
 import type { Step } from '../ui/screen'
-import { FINALS, huntRound, KEYS, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
+import { FINALS, huntRound, KEYS, newUnits, pieceSound, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
+import { clusters, units } from '../learning/hebrew'
 import { SCENES } from './stories'
 
 export interface Lesson { place: Place; world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; coloured(): void; /** 1 to 3; level 4 is the handwriting lesson */ level: number }
@@ -25,6 +26,8 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   const known = [...new Set([...progress.done, id])], solid = LETTERS.map(x => x.id).filter(x => progress.items[x] && isMastered(progress.items[x]))
   const level = l.level, steps: Step[] = level === 3 && progress.done.includes(id) ? ['trace', 'hunt', 'build'] : ['story', 'trace', 'hunt', 'build']
   const { add, every, check, wait, say, move, learn, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
+  /** Letters she mixed up in this lesson. A mistake counts at once; knowing the letter counts only when the whole lesson went well. */
+  const slips = new Set<string>(), slip = (x: string) => { if (!slips.has(x)) { slips.add(x); learn(x, false) } }
   /** The story's object floats up and turns into the letter. */
   const morph = async (o: THREE.Object3D, hide = true) => {
     const from = o.position.clone(), size = o.scale.x, up = new THREE.Vector3(sx, 3.75, sz - 0.5), letter = makeLetter(id, place.tint)
@@ -46,7 +49,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
       const [a, d] = [await person('ahuva', 1.65, 0.3, 2.2), thing('door', 0.95, -1.5, 1.05, -0.5)]
       setTimeout(() => void move(900, k => { d.rotation.y = -ease(k) * 1.1 }), 3000); change = () => { a.act('cheer'); void morph(d) }
     } else if (id === 'ל') {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.3, 40), new THREE.MeshStandardMaterial({ color: '#8a5230', roughness: 0.8 })); s.position.set(sx + 1.5, 0.15, sz + 0.2); s.castShadow = s.receiveShadow = true; add(s)
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.3, 40), new THREE.MeshStandardMaterial({ color: '#8a5230', roughness: 0.8 })); s.position.set(sx + 1.5, 0.15, sz + 0.2); s.castShadow = s.receiveShadow = s.userData.own = true; add(s)
       const a = thing('lavi', 0.95, 3, 0.95, 0.2); let sing = 0
       void move(1500, k => { a.position.x = sx + 3 - 1.5 * k; a.position.y = 0.95 + 0.32 * ease(k) + Math.abs(Math.sin(k * 9.42)) * 0.35 })
       every((_, t) => { a.rotation.z = Math.sin(t * (sing ? 7 : 2)) * (sing ? 0.14 : 0.03) })
@@ -83,10 +86,10 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   async function hunt() {
     screen.activity('hunt', steps); world.pose('idle'); world.gabiAt([sx - 1.6, sz + 0.1])
     const cam = world.camera, group = new THREE.Group(), D = 5; cam.add(group); props.push(group)
-    const veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#fff6ea', transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, fog: false })); veil.position.z = -D - 0.8; group.add(veil)
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#fff6ea', transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, fog: false })); veil.position.z = -D - 0.8; veil.userData.own = true; group.add(veil)
     const items = huntRound(id).map(t => {
       const g = new THREE.Group(), o = makeThing(t.id), disc = new THREE.Mesh(new THREE.CircleGeometry(1.28, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, toneMapped: false, fog: false })), ring = new THREE.Mesh(new THREE.RingGeometry(1.24, 1.38, 48), new THREE.MeshBasicMaterial({ color: '#d9cfe8', toneMapped: false, fog: false }))
-      disc.position.z = -1.2; ring.position.z = -1.19; o.rotation.set(0.08, -0.28, 0); o.traverse(m => { m.castShadow = m.receiveShadow = false }); g.add(disc, ring, o); g.userData.thing = t.id; group.add(g)
+      disc.userData.own = ring.userData.own = true; disc.position.z = -1.2; ring.position.z = -1.19; o.rotation.set(0.08, -0.28, 0); o.traverse(m => { m.castShadow = m.receiveShadow = false }); g.add(disc, ring, o); g.userData.thing = t.id; group.add(g)
       return { ...t, g, o, ring, found: false, gone: false, hop: 0, shake: 0, size: 1 }
     })
     every((dt, t) => {
@@ -107,7 +110,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     }
     canvas.addEventListener('pointerdown', press); signal.addEventListener('abort', () => { canvas.removeEventListener('pointerdown', press); tap?.(items[0]) }, { once: true })
     const next = () => new Promise<typeof items[0]>(r => { tap = r })
-    const ask = [isEnd ? 'say_hunt_end' : 'say_hunt', syl]; let clean = true, left = 3
+    const ask = [isEnd ? 'say_hunt_end' : 'say_hunt', syl]; let left = 3
     // First every thing says its name; an early tap is welcome and simply cuts this short.
     let first: typeof items[0] | null = null, picked = next().then(x => { first = x; voice.hush(); return x })
     void voice.say(ask, { signal }).then(async () => { for (const x of items) { if (first || signal.aborted) return; x.hop = 1; await voice.say([`obj_${x.id}`], { signal }) } if (!first && !signal.aborted) await voice.say(ask, { signal }) })
@@ -117,33 +120,42 @@ export async function playPlace(l: Lesson): Promise<boolean> {
         x.found = true; x.hop = 1; (x.ring.material as THREE.MeshBasicMaterial).color.set(place.tint); x.ring.scale.setScalar(1.06); voice.chime(3 - left); left--
         picked = left ? next() : picked; const said = voice.say([`obj_${x.id}`, syl], { signal }); if (!left) { await said; check() }
       } else {
-        clean = false; x.shake = 1; voice.hush(); const gone = x
+        slip(id); x.shake = 1; voice.hush(); const gone = x
         picked = next(); void voice.say(isEnd ? [`obj_${x.id}`, 'say_looking', syl] : [`obj_${x.id}`, 'say_chose', soundOf(x.letter), 'say_looking', syl], { signal }); setTimeout(() => { gone.gone = true }, 1500)
       }
     }
-    canvas.removeEventListener('pointerdown', press); learn(id, clean); world.pose('cheer'); await say([praise()]); group.removeFromParent()
+    canvas.removeEventListener('pointerdown', press); world.pose('cheer'); await say([praise()]); group.removeFromParent()
+  }
+  /** A letter in the coming word that she has not met yet is shown and heard first. */
+  async function introduce(text: string) {
+    for (const u of newUnits(text, known, progress.more)) {
+      const piece = clusters(text).find(c => units(c)[0] === u), s = piece && pieceSound(piece); if (!s) continue
+      screen.meet([{ text: piece }]); await say([{ id: s, text: piece }]); await wait(500); await say([{ id: s, text: piece }]); progress.more.push(`u${u}`); l.save()
+    }
+    screen.clear()
   }
 
   async function read() {
     screen.activity('build', steps); world.pose('idle')
     if (!isEnd && level === 3) for (const _ of [1, 2]) { // the same letter with other vowels
-      const q = vowelQuestion(id); void voice.say(['say_looking', q.line], { signal })
-      await screen.choose(q.options.map(o => o.text), q.target, q.target, signal, { right: () => { voice.chime(2); void voice.say([q.line], { signal }) }, wrong: x => void voice.say(['say_chose', q.options.find(o => o.text === x)!.line, 'say_looking', q.line], { signal }) }, { start: `<i>${id}</i>` }); check()
+      const q = vowelQuestion(id); void voice.say(['say_looking', hidden(q.line, q.target)], { signal })
+      await screen.choose(q.options.map(o => o.text), q.target, q.target, signal, { right: () => { voice.chime(2); return voice.say([{ id: q.line, text: q.target }], { signal }) }, wrong: x => { slip(id); void voice.say(['say_chose', { id: q.options.find(o => o.text === x)!.line, text: x }, 'say_looking', hidden(q.line, q.target)], { signal }) } }, { start: `<i>${id}</i>` }); check()
     } else if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
       const pool = known.length > 3 ? known : LETTERS.map(x => x.id).filter(x => x !== 'ץ')
       const asked = level === 1 ? [id, pickChoices({ target: id, known: pool, count: 2, kind: 'sound', solid }).find(x => x !== id) ?? id, id] : [id]
       for (const q of asked) {
-        const s = soundOf(q); void voice.say(['say_looking', s], { signal })
-        await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); void voice.say([s], { signal }) }, wrong: x => void voice.say(['say_chose', soundOf(x), 'say_looking', s], { signal }) }); check()
+        const s = soundOf(q); void voice.say(['say_looking', hidden(s)], { signal })
+        await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); return voice.say([s], { signal }) }, wrong: x => { slip(q); void voice.say(['say_chose', soundOf(x), 'say_looking', hidden(s)], { signal }) } }); check()
       }
     }
-    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) await buildWord(w, known, false, LEVELS[level - 1].extra)
+    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text); await buildWord(w, known, false, LEVELS[level - 1].extra) }
     screen.clear()
   }
 
   try {
     world.gabiAt([sx - 1.1, sz + 1.5]); screen.tint(place.tint)
     if (steps.includes('story')) await story(); await write(); strike(); await hunt(); strike(); await read()
+    if (!slips.has(id)) learn(id, true)
     const fresh = !progress.done.includes(id)
     if (fresh) progress.done.push(id)
     if (!progress.more.includes(levelKey(level, id))) progress.more.push(levelKey(level, id)); l.save()

@@ -31,7 +31,7 @@ describe('levels', () => {
   it('vowel questions have three different sounds and a recorded line each', () => many(() => { for (const l of ALL) { const q = vowelQuestion(l); expect(new Set(q.options.map(o => o.line)).size).toBe(3); expect(q.options.some(o => o.text === q.target && o.line === q.line)).toBe(true); for (const o of q.options) expect(ids.has(o.line), o.line).toBe(true) } }))
   it('harder levels add one more extra piece', () => { expect(wordTiles('דָּג', ALL, Math.random, 2).length).toBe(4); expect(wordTiles('דָּג', ALL, Math.random, 0).length).toBe(2) })
   it('keeps finished levels, and old saves count as level 2', () => {
-    const p = emptyProgress(); expect(p.level).toBe(1); p.done.push('ב'); expect(starsOf(p, 'ב')).toEqual([2]); p.more.push(levelKey(1, 'ב'), levelKey(3, 'ב')); expect(starsOf(p, 'ב')).toEqual([1, 3]); expect(starsOf(p, 'א')).toEqual([])
+    const p = emptyProgress(); expect(p.level).toBe(1); p.done.push('ב'); p.more.push(levelKey(1, 'ב'), levelKey(3, 'ב')); expect(starsOf(p, 'ב')).toEqual([1, 3]); expect(starsOf(p, 'א')).toEqual([])
     const load = (o: object) => loadProgress({ getItem: () => JSON.stringify(o), setItem: () => {} }); expect(load({ v: 1, done: ['ב'], items: {} }).level).toBe(2); expect(load({ v: 1, done: [], items: {}, level: 9 }).level).toBe(1); expect(load({ v: 1, done: [], items: {}, level: 4 }).level).toBe(4)
   })
   it('suggests the next level after five letters, once', () => {
@@ -44,7 +44,7 @@ describe('games', () => {
   it('envelopes: other words never sound like the asked one', () => { for (const w of words) { const c = wordChoices(w); expect(c).toHaveLength(3); expect(c).toContain(w); expect(new Set(c.map(x => soundKey(x.text))).size).toBe(3) } expect(soundKey('לַח')).toBe(soundKey('לָךְ')); expect(soundKey('כַּד')).not.toBe(soundKey('יָד')) })
   it('envelopes: what waits for practice comes first', () => {
     const items = { word_dag: { id: 'word_dag', days: 0, last: '', due: '2026-12-25' }, word_gan: { id: 'word_gan', days: 1, last: '2026-12-20', due: '2026-12-21' }, word_yam: { id: 'word_yam', days: 3, last: '2026-12-24', due: '2027-01-01' } }
-    many(() => { const r = envelopeRound(items, '2026-12-25').map(w => w.id); expect(r).toHaveLength(5); expect(r.slice(0, 2).sort()).toEqual(['dag', 'gan']); expect(r[2]).toBe('yam') })
+    many(() => { const r = envelopeRound(items, '2026-12-25').map(w => w.id); expect(r).toHaveLength(5); expect(r.slice(0, 2)).toEqual(['dag', 'gan']); expect(r).not.toContain('yam') })
   })
   it('bingo: eight letters that sound different; look-alikes only when both are mastered', () => many(() => {
     for (const known of [[], ['ב', 'א'], ALL]) { const b = bingoBoard(known, []); expect(new Set(b).size).toBe(8); for (const x of b) for (const y of b) if (x !== y) { expect(alikeSound(x, y), x + y).toBe(false); expect(alikeShape(x, y), x + y).toBe(false) } }

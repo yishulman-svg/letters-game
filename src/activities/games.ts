@@ -5,6 +5,7 @@ import { WORDS, type Word } from '../content/words'
 import { pickChoices } from '../learning/choices'
 import { clusters, strip, units } from '../learning/hebrew'
 import { isMastered, type Item } from '../learning/mastery'
+import { asked } from '../audio/voice'
 import { bridgePicture, candlesPicture, envelopesPicture } from '../ui/pictures'
 import type { Step } from '../ui/screen'
 import { craft, Left, type Setting } from './craft'
@@ -23,10 +24,13 @@ export const soundKey = (text: string): string => clusters(text).map(c => {
   const u = units(c)[0], n = c.normalize('NFD'), v = /[\u05B7\u05B8\u05B2]/.test(n) ? 'a' : /\u05B4/.test(n) ? 'i' : /[\u05B5\u05B6\u05B1]/.test(n) ? 'e' : /[\u05B9\u05BA\u05B3]/.test(n) ? 'o' : /\u05BB|\u05D5\u05BC/.test(n) ? 'u' : ''
   return (CLASS[u] ?? u) + v
 }).join('')
-/** Words for one round: waiting for practice first, then ones to look at again, then new short words. */
+/** Words for one round: missed ones first, then ones whose day has come, and always a few new ones while there are any.
+ *  Words that need no practice today come only when nothing else is left. */
 export function envelopeRound(items: Record<string, Item>, today: string, rng: Rng = Math.random, count = 5): Word[] {
-  const score = (w: Word) => { const i = items[`word_${w.id}`]; return !i ? 200 + clusters(w.text).length * 20 : (isMastered(i) ? 100 : 0) + (i.due <= today ? 0 : 50) }
-  return ALL_WORDS.map(w => [score(w) + rng() * 15, w] as const).sort((a, b) => a[0] - b[0]).slice(0, count).map(x => x[1])
+  const sorted = (keep: (i: Item | undefined) => boolean, score: (w: Word, i: Item) => number) => ALL_WORDS.filter(w => keep(items[`word_${w.id}`])).map(w => [score(w, items[`word_${w.id}`]) + rng() * 15, w] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])
+  const due = sorted(i => !!i && i.due <= today, (_, i) => i.days ? 20 + i.days * 20 : 0), fresh = sorted(i => !i, w => clusters(w.text).length * 20), rest = sorted(i => !!i && i.due > today, (_, i) => i.days * 20)
+  const old = due.slice(0, Math.max(count - 2, count - fresh.length)), out = [...old, ...fresh.slice(0, count - old.length)]
+  return [...out, ...rest].slice(0, count)
 }
 /** The word with two others of about the same length that sound different. */
 export function wordChoices(w: Word, rng: Rng = Math.random): Word[] {
@@ -55,9 +59,9 @@ const PAIRS: [string, string][] = [['ב', 'כ'], ['ד', 'ר'], ['ה', 'ח'], ['�
 const base = (l: string) => l === 'ם' ? 'מ' : l
 /** Six steps. Look-alikes come only after she knows both; until then the letters look clearly different. */
 export function bridgeRounds(known: string[], rng: Rng = Math.random, count = 6): { pair: [string, string]; target: string; alike: boolean }[] {
-  const alike = shuffle(PAIRS.filter(p => p.every(l => known.includes(base(l)))), rng)
+  const alike = shuffle(PAIRS.filter(p => p.every(l => known.includes(base(l)))), rng); let used = 0
   return Array.from({ length: count }, (_, n) => {
-    if (alike.length && (n % 2 === 0 || alike.length > 2)) { const p = alike[n % alike.length]; return { pair: shuffle(p, rng) as [string, string], target: p[Math.floor(rng() * 2)], alike: true } }
+    if (alike.length && (n % 2 === 0 || alike.length > 2)) { const p = alike[used++ % alike.length]; return { pair: shuffle(p, rng) as [string, string], target: p[Math.floor(rng() * 2)], alike: true } }
     const pool = known.filter(l => l !== 'ץ'), from = pool.length > 2 ? pool : ALL.filter(l => l !== 'ץ'), target = from[Math.floor(rng() * from.length)]
     const other = shuffle(ALL.filter(l => l !== 'ץ' && l !== target && !by(target).looksLike.includes(l) && !by(l).looksLike.includes(target)), rng)[0]
     return { pair: shuffle([target, other], rng) as [string, string], target, alike: false }
@@ -89,10 +93,10 @@ export async function playGame(l: Setting, game: Game): Promise<boolean> {
       count(); let intro = ['game_envelopes']
       for (const w of envelopeRound(progress.items, today)) {
         const line = `word_${w.id}`, options = wordChoices(w), was = !!progress.items[line] && isMastered(progress.items[line]); let clean = true
-        void voice.say([...intro, line], { signal }); intro = []
+        void voice.say([...intro, asked(line)], { signal }); intro = []
         await screen.choose(options.map(o => o.text), w.text, '', signal, {
-          right: tile => { voice.chime(2); learn(line, clean); const now = isMastered(progress.items[line]); pic.post(tile, now); setTimeout(count, 700); void voice.say(now && !was ? [line, 'say_mastered'] : [line], { signal }) },
-          wrong: x => { clean = false; void voice.say([`word_${options.find(o => o.text === x)!.id}`, 'say_again', line], { signal }) },
+          right: tile => { voice.chime(2); learn(line, clean); const now = isMastered(progress.items[line]); pic.post(tile, now); setTimeout(count, 700); return voice.say(now && !was ? [line, 'say_mastered'] : [line], { signal }) },
+          wrong: x => { clean = false; void voice.say([`word_${options.find(o => o.text === x)!.id}`, 'say_again', asked(line)], { signal }) },
         }, { scene: pic.element, tiles: 'words' }); check()
       }
       await wait(600)
@@ -101,12 +105,12 @@ export async function playGame(l: Setting, game: Game): Promise<boolean> {
       let intro = ['game_bingo'], won: number[] | null = null
       while (!won) {
         const left = cells.map((_, i) => i).filter(i => !marked.has(i)), i = left[Math.floor(Math.random() * left.length)], syl = soundOf(cells[i]); let clean = true
-        void voice.say([...intro, syl], { signal }); intro = ['say_looking'] // so the ear button repeats this sound
+        void voice.say([...intro, asked(syl)], { signal }); intro = ['say_looking'] // so the ear button repeats this sound
         for (;;) {
           const tap = await board.tap(); check()
           if (tap === i) break
           if (marked.has(tap)) continue
-          clean = false; board.shake(tap); void voice.say(['say_chose', soundOf(cells[tap]), 'say_looking', syl], { signal })
+          clean = false; board.shake(tap); void voice.say(['say_chose', soundOf(cells[tap]), 'say_looking', asked(syl)], { signal })
         }
         marked.add(i); board.mark(i); voice.chime(marked.size - 2); learn(cells[i], clean); await say([syl]); won = wonLine(marked)
       }
@@ -114,16 +118,16 @@ export async function playGame(l: Setting, game: Game): Promise<boolean> {
     } else if (game === 'bridge') {
       const rounds = bridgeRounds(progress.done), pic = bridgePicture(rounds.length); let intro = ['game_bridge']
       for (const [n, r] of rounds.entries()) {
-        let clean = true; const ask = ['say_find_letter', nameOf(r.target)]; void voice.say([...intro, ...ask], { signal }); intro = []
-        await screen.choose(r.pair, r.target, '', signal, { right: () => { voice.chime(n); pic.step(n + 1); void voice.say([nameOf(r.target)], { signal }) }, wrong: x => { clean = false; void voice.say([nameOf(x), ...ask], { signal }) } }, { scene: pic.element }); check()
+        let clean = true; const ask = ['say_find_letter', asked(nameOf(r.target))]; void voice.say([...intro, ...ask], { signal }); intro = []
+        await screen.choose(r.pair, r.target, '', signal, { right: () => { voice.chime(n); pic.step(n + 1); return voice.say([nameOf(r.target)], { signal }) }, wrong: x => { clean = false; void voice.say([nameOf(x), ...ask], { signal }) } }, { scene: pic.element }); check()
         if (r.alike) learn(`pair_${PAIRS.find(p => p.includes(r.target) && r.pair.every(x => p.includes(x)))!.join('')}`, clean); else learn(r.target, clean)
       }
       await say(['bridge_win'])
     } else {
       const pic = candlesPicture(); let intro = ['game_candles']
       for (const [n, r] of candleRounds(progress.done).entries()) {
-        void voice.say([...intro, 'say_looking', r.line], { signal }); intro = []
-        await screen.choose(r.options.map(o => o.text), r.target, '', signal, { right: () => { voice.chime(n); pic.light(n + 1); void voice.say([r.line], { signal }) }, wrong: x => void voice.say(['say_chose', r.options.find(o => o.text === x)!.line, 'say_looking', r.line], { signal }) }, { scene: pic.element }); check()
+        void voice.say([...intro, 'say_looking', asked(r.line, r.target)], { signal }); intro = []
+        await screen.choose(r.options.map(o => o.text), r.target, '', signal, { right: () => { voice.chime(n); pic.light(n + 1); return voice.say([{ id: r.line, text: r.target }], { signal }) }, wrong: x => void voice.say(['say_chose', { id: r.options.find(o => o.text === x)!.line, text: x }, 'say_looking', asked(r.line, r.target)], { signal }) }, { scene: pic.element }); check()
       }
       await say(['candles_win']); await wait(500)
     }

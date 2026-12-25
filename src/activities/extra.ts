@@ -1,3 +1,4 @@
+import { asked } from '../audio/voice'
 import { KEYS } from '../content/keys'
 import { LETTERS } from '../content/letters'
 import { LINES } from '../content/lines'
@@ -41,15 +42,15 @@ export async function playVowel(l: Setting, mark: Mark): Promise<boolean> {
     const show = mark.id === 'chataf' ? CHATAF.map(([s]) => ['ח', s]) : [['ל', mark.sign], ['מ', mark.sign], ['ש', mark.sign]]
     screen.meet(show.map(([c, s]) => ({ text: wear(c, s), bare: wear(c, s.length > 1 ? 'ו' : '') })))
     await say([`mark_${mark.id}`]); await wait(300)
-    for (const [c, s] of show) await say([soundOfWear(c, mark.id === 'chataf' ? CHATAF.find(x => x[0] === s)![1] : mark.sound)])
+    for (const [c, s] of show) await say([{ id: soundOfWear(c, mark.id === 'chataf' ? CHATAF.find(x => x[0] === s)![1] : mark.sound), text: wear(c, s) }])
     await wait(400)
 
     screen.activity('hunt', VOWEL_STEPS); let clean = true
     for (const r of vowelRounds(mark, progress.done)) {
-      void voice.say(['say_looking', r.line], { signal })
+      void voice.say(['say_looking', asked(r.line, r.target)], { signal })
       await screen.choose(r.options.map(o => o.text), r.target, r.target, signal, {
-        right: () => { voice.chime(2); void voice.say([r.line], { signal }) },
-        wrong: x => { clean = false; void voice.say(['say_chose', r.options.find(o => o.text === x)!.line, 'say_looking', r.line], { signal }) },
+        right: () => { voice.chime(2); return voice.say([{ id: r.line, text: r.target }], { signal }) },
+        wrong: x => { clean = false; void voice.say(['say_chose', { id: r.options.find(o => o.text === x)!.line, text: x }, 'say_looking', asked(r.line, r.target)], { signal }) },
       }, { start: `<i>${r.start}</i>` }); check()
     }
     learn(id, clean); screen.clear(); world.pose('cheer'); await say(['yes_1'])
@@ -88,12 +89,12 @@ export async function playScript(l: Setting, letter: string, count = 1): Promise
     screen.activity('hunt', SCRIPT_STEPS); world.pose('idle'); let clean = true
     for (const toScript of [true, false]) {
       const ask = toScript ? 'say_find_script' : 'say_find_print'; void voice.say([ask], { signal })
-      await screen.choose(scriptChoices(letter), letter, '', signal, { right: () => { voice.chime(2); void voice.say([name], { signal }) }, wrong: x => { clean = false; void voice.say([`name_${KEYS[x]}`, ask], { signal }) } }, { start: letter, frame: toScript ? 'given' : 'given ktav', tiles: toScript ? 'ktav' : '' }); check()
+      await screen.choose(scriptChoices(letter), letter, '', signal, { right: () => { voice.chime(2); return voice.say([name], { signal }) }, wrong: x => { clean = false; void voice.say([`name_${KEYS[x]}`, ask], { signal }) } }, { start: letter, frame: toScript ? 'given' : 'given ktav', tiles: toScript ? 'ktav' : '' }); check()
     }
     learn(id, clean)
 
     screen.activity('build', SCRIPT_STEPS)
-    const words = rankWords(scriptWords(letter), w => strip(w.text).length * 4, { items: progress.items, today, recent: progress.recent }).slice(0, count)
+    const words = rankWords(scriptWords(letter), w => strip(w.text).length * 4, { items: progress.items, today, recent: progress.recent, kind: 'script_' }).slice(0, count)
     for (const w of words) await buildWord(w, progress.done, true)
     return finish(l, id)
   } catch (e) { if (e instanceof Left || signal.aborted) return false; throw e } finally { strike(); screen.activity(null) }

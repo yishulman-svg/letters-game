@@ -11,7 +11,7 @@ import { playGame, type Game } from './activities/games'
 import { Voice, type Settings } from './audio/voice'
 import { CAST } from './world/cast'
 import { giftsFor, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
-import { emptyProgress, loadProgress, saveProgress } from './learning/store'
+import { emptyProgress, Keeper, KEY, loadProgress, saveProgress } from './learning/store'
 import { ALEFBET } from './content/order'
 import { MARKS, wear } from './content/vowels'
 import { parentPage } from './ui/parents'
@@ -20,7 +20,7 @@ import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
 import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
-import { CORNER, isMeadow, KOTEL, nextPlace, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
+import { CORNER, isMeadow, KOTEL, leadTo, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
 import { makePin, makeSign } from './world/signs'
 import { route, slide } from './world/walk'
 import { shortest, touches, View } from './world/view'
@@ -91,7 +91,11 @@ async function start() {
   act('idle')
 
   // ---- controls
-  const progress = storage ? loadProgress(storage) : emptyProgress(), done = progress.done
+  const progress = storage ? loadProgress(storage) : emptyProgress(), done = progress.done, keeper = storage ? new Keeper(progress, storage) : null
+  let kept = true // false: this device refused to store her progress
+  /** the next place to visit: grey ones first, then those she has not played in this level */
+  let goal: Place | undefined, goalKey = ''
+  const ahead = () => { const k = `${done.length} ${progress.more.length} ${progress.level}`; if (k !== goalKey) { goalKey = k; goal = leadTo(done, id => starsOf(progress, id).includes(progress.level)) } return goal }
   returnColour(done, true); corner.show(done.length, true)
   const screen = new Screen(), voice = new Voice(t => screen.say(t)), SOUND = 'letters-game-sound'
   let sound: Settings = { volume: 1, spare: true }
@@ -99,6 +103,8 @@ async function start() {
   voice.settings(sound)
   /** the place she chose from the list: its lesson starts on arrival, also when it was played before */
   let wanted: Place | null = null
+  /** counts journeys; while one is under way nothing else can be chosen */
+  let trip = 0, travelling = false
   let choosing = false, snap = false, gabiPath: Point[] = [], think = 0
   let ready = false, lesson: AbortController | null = null, left: Place | undefined, pose: { name: string; face?: Point } | null = null, gabiSpot: Point | null = null, shared = false
   const keys = new Set<string>()
@@ -109,11 +115,11 @@ async function start() {
     marker.position.set(end[0], 0.09, end[1]); marker.visible = true
   }
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
-  const free = () => ready && !lesson && !choosing
+  const free = () => ready && !lesson && !choosing && !travelling
   const tap = (x: number, y: number) => {
     mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
     ray.setFromCamera(mouse, camera)
-    const hit = ray.intersectObjects([...signs.filter(s => s.visible), ...parts], true)[0]
+    const hit = ray.intersectObjects([...signs.filter(s => s.visible && s.material.opacity > 0.4), ...parts], true)[0]
     if (!hit) return
     if (!view.top && corner.tap(hit.object)) { voice.chime(2); return }
     let part: THREE.Object3D | null = hit.object
@@ -169,22 +175,25 @@ async function start() {
     scene, camera, ticks: new Set(), load: person,
     pose: (name, face) => { pose = { name, face } }, gabiAt: p => { gabiSpot = p; think = 0 },
   }
-  const save = () => { if (storage) saveProgress(progress, storage) }
-  /** Any lesson: everything else waits until it ends. Returns null when she left early. */
-  const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<boolean | null> => {
+  const save = () => { const r = keeper?.save() ?? 'failed'; if (r === 'old') location.reload(); else kept = r === 'ok' }
+  // The game is open in another tab as well: take in what was learned there, or start over if a parent chose that.
+  addEventListener('storage', e => { if (e.key !== KEY && e.key !== null) return; if (e.newValue === null || !keeper || lesson || travelling) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length) } })
+  /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
+  const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
     const mine = lesson = new AbortController()
     path = []; keys.clear(); marker.visible = false; lookDown(false); pose = { name: 'idle' }; screen.offer(null)
-    let fresh = false
-    try { fresh = await play(mine.signal) } catch (e) { console.error(e); screen.activity(null) }
+    let fresh = false, failed = false
+    try { fresh = await play(mine.signal) } catch (e) { console.error(e); failed = !mine.signal.aborted; mine.abort(); screen.activity(null) }
     left = placeAt(her.position.x, her.position.z); lesson = null; gabiSpot = null
-    if (mine.signal.aborted) { pose = null; return null }
+    if (failed) { pose = null; voice.hush(); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.'); return 'failed' }
+    if (mine.signal.aborted) { pose = null; return 'left' }
     const cheer = pose = { name: 'cheer' }
     setTimeout(() => { if (pose === cheer) pose = null }, 2600)
-    return fresh
+    return fresh ? 'new' : 'again'
   }
   const arrive = async (place: Place) => {
     const level = progress.level, gifts = giftsFor(done.length), was = suggested(progress, LETTER_IDS); wanted = null
-    const fresh = await teach(async signal => {
+    const how = await teach(async signal => {
       if (level < MAX_LEVEL) return playPlace({ place, world: stage, voice, screen, progress, signal, save, level, coloured: () => returnColour(done) })
       // Handwriting: ץ is learned there together with צ.
       const letter = place.id === 'ץ' ? 'צ' : place.id; screen.tint(place.tint)
@@ -192,19 +201,21 @@ async function start() {
       const first = !done.includes(place.id), key = levelKey(level, place.id); if (first) done.push(place.id); if (!progress.more.includes(key)) progress.more.push(key)
       save(); returnColour(done); return first
     })
-    if (fresh === null) return void voice.say(['say_next'])
-    const lines = fresh ? ['say_colour'] : ['yes_1'], idea = suggested(progress, LETTER_IDS)
+    if (how === 'failed') return
+    if (how === 'left') return void voice.say(['say_next'])
+    const lines = how === 'new' ? ['say_colour'] : ['yes_1'], idea = suggested(progress, LETTER_IDS)
     corner.show(done.length); if (giftsFor(done.length) > gifts) lines.push('say_gift')
     if (idea && idea !== was) lines.push('say_level_up')
-    if (!nextPlace(done)) lines.push('say_share')
+    if (!ahead()) lines.push('say_share')
     else { if (!shared) { lines.push('say_share'); shared = true } lines.push('say_next') }
     void voice.say(lines)
   }
   /** Vowel marks and handwriting are learned wherever she stands. Afterwards the list opens again, with one more in colour. */
   const study = async (tab: Tab, id: string) => {
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
-    const fresh = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
-    if (fresh === null) return void voice.say(['say_next'])
+    const how = await teach(signal => { const setting = { world: stage, voice, screen, progress, save, signal, at }; screen.tint(tintOf(id)); return tab === 'vowels' ? playVowel(setting, markOf(id)) : playScript(setting, id) })
+    if (how === 'failed') return
+    if (how === 'left') return void voice.say(['say_next'])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap(tab, false)
   }
   const LETTER_IDS = PLACES.map(p => p.id)
@@ -212,34 +223,35 @@ async function start() {
   const leaveKotel = async () => { if (her.position.z < -12.5) await travel({ stand: [0, 0.5] }) }
   const play = async (game: Game) => {
     await leaveKotel(); const at: Point = [her.position.x, her.position.z]; voice.hush()
-    const ended = await teach(signal => playGame({ world: stage, voice, screen, progress, save, signal, at }, game))
-    if (ended === null) return void voice.say(['say_next'])
+    const how = await teach(signal => playGame({ world: stage, voice, screen, progress, save, signal, at }, game))
+    if (how === 'failed') return
+    if (how === 'left') return void voice.say(['say_next'])
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
   }
   const openParents = () => {
-    voice.hush(); parentPage(screen.page('grown'), progress, sound, {
+    voice.hush(); parentPage(screen.page('grown'), progress, sound, kept, {
       change: s => { sound = s; voice.settings(s); try { storage?.setItem(SOUND, JSON.stringify(s)) } catch { /* not kept */ } },
-      reset: () => { try { storage?.removeItem('letters-game') } catch { /* nothing was kept */ } location.reload() },
+      reset: () => { if (storage && !saveProgress(emptyProgress(Date.now()), storage)) return false; location.reload(); return true },
     })
   }
   const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
   const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
-  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson) void arrive(p) }
+  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson && !travelling) void arrive(p) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   const closeMap = () => { choosing = false; screen.clear() }
   const openMap = (tab: Tab, speak = true) => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
-    const next = nextPlace(done), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
+    const next = ahead(), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
     const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const, stars: starsOf(progress, p.id) }))
       : tab === 'games' ? GAMES
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
     screen.letters(tab, stops, id => {
       closeMap()
-      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void travel(p).then(() => { wanted = p }) }
-      else if (id === 'corner') void travel(CORNER).then(() => { voice.say(['say_corner']) })
+      if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void travel(p).then(there => { if (there) wanted = p }) }
+      else if (id === 'corner') void travel(CORNER).then(there => { if (there) void voice.say(['say_corner']) })
       else if (tab === 'games') void play(id as Game); else void study(tab, id)
     }, t => openMap(t), {
       level: progress.level, hint: suggested(progress, LETTER_IDS), parents: openParents,
@@ -247,12 +259,13 @@ async function start() {
     })
     if (speak) void voice.say([tab === 'letters' ? 'say_map' : `tab_${tab}`])
   }
-  screen.onMap = () => { if (choosing) closeMap(); else if (ready && !lesson) openMap('letters') }
-  async function travel(place: { stand: Point }) {
-    voice.hush(); wanted = null; left = undefined; const from: Point = [her.position.x, her.position.z], way = [from, ...route(from, place.stand)]
+  screen.onMap = () => { if (travelling) return; if (choosing) closeMap(); else if (ready && !lesson) openMap('letters') }
+  /** True when she is on her way there; false when something else was chosen meanwhile. */
+  async function travel(place: { stand: Point }): Promise<boolean> {
+    const mine = ++trip; voice.hush(); wanted = null; left = undefined; const from: Point = [her.position.x, her.position.z], way = [from, ...route(from, place.stand)]
     let far = 0; for (let i = 1; i < way.length; i++) far += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])
     if (far > 14) {
-      choosing = true
+      travelling = true; path = []; keys.clear()
       await screen.curtain(() => {
         // the point five steps before the end of the way
         let rest = 5, i = way.length - 1
@@ -261,9 +274,10 @@ async function start() {
         her.position.x = a[0] + (b[0] - a[0]) * k; her.position.z = a[1] + (b[1] - a[1]) * k
         gabi.object.position.set(her.position.x + 0.8, 0, her.position.z); gabiPath = []; think = 0; snap = true
       })
-      choosing = false
+      travelling = false
+      if (mine !== trip) return false
     }
-    goTo(place.stand)
+    goTo(place.stand); return true
   }
 
   // ---- every frame
@@ -298,12 +312,12 @@ async function start() {
     } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, lesson ? 0 : view.yaw, 1 - Math.exp(-dt * 8))
     const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
-    const resting = ready && !lesson && !walking && !path.length && !view.top
+    const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
     if (here && !choosing && resting && (here === wanted || (!done.includes(here.id) && here !== left))) void arrive(here)
     screen.offer(here && resting && !lesson && !choosing ? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
-    const g = gabi.object.position, next = nextPlace(done)
+    const g = gabi.object.position, next = ahead()
     if ((think -= dt) <= 0) {
       think = 0.4
       // Standing still: he waits beside her, on the side of the next place, always in view.
@@ -356,7 +370,7 @@ async function start() {
     const fog = scene.fog as THREE.Fog; fog.near = 38 + view.high * 60; fog.far = 130 + view.high * 60
     pointer.visible = view.high > 0.3 && ready
     if (pointer.visible) { const k = (1.6 + 1.8 * view.topZoom) * (1 + (calm ? 0 : 0.06 * Math.sin(t * 4))); pointer.position.set(p.x, 1.7, p.z); pointer.scale.set(k * 0.76, k, 1); pointer.material.opacity = Math.min(1, view.high * 1.4 - 0.4) }
-    screen.looking(ready && !lesson && !choosing, view.top, view.changed, view.shownYaw)
+    screen.looking(ready && !lesson && !choosing && !travelling, view.top, view.changed, view.shownYaw)
 
     // the sky, the sun's shadows and the small leaves and grass follow her
     sky.dome.position.set(camera.position.x, 0, camera.position.z)
@@ -398,7 +412,7 @@ async function start() {
   note.textContent = 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
   await screen.start()
   voice.unlock(); title.classList.add('gone'); ready = true
-  void voice.say(done.length ? [nextPlace(done) ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk', 'say_turn'])
+  void voice.say(done.length ? [ahead() ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk', 'say_turn'])
   // Everything for later is fetched now, quietly.
   void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}) })
 }

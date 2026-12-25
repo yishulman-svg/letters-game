@@ -112,6 +112,6 @@ export function makeLetter(id: string, tint: string): THREE.Mesh {
   const geo = new THREE.ExtrudeGeometry(path.toShapes(), { depth: 14, bevelThickness: 4, bevelSize: 2.4, bevelSegments: 6, curveSegments: 14 })
   geo.center(); geo.scale(0.03, 0.03, 0.03)
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.35, emissive: tint, emissiveIntensity: 0.18 }))
-  m.castShadow = true
+  m.castShadow = true; m.userData.own = true
   return m
 }

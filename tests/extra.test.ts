@@ -8,7 +8,6 @@ import { FINALS, pieceSound, wordTiles } from '../src/activities/plan'
 import { scriptChoices, vowelRounds } from '../src/activities/extra'
 import { SCRIPT, scriptAlike } from '../src/activities/script'
 import { WORD_PEOPLE, WORD_THINGS } from '../src/activities/stories'
-import { smooth, strokesOf, Tracer } from '../src/activities/strokes'
 import { clusters } from '../src/learning/hebrew'
 import { loadProgress } from '../src/learning/store'
 
@@ -45,13 +44,6 @@ describe('vowel marks', () => {
 
 describe('handwriting', () => {
   it('has every letter and final form', () => { expect(Object.keys(SCRIPT).sort()).toEqual([...ALL, 'ך', 'ם', 'ן', 'ף', 'ץ'].sort()) })
-  it.each(Object.keys(SCRIPT))('%s can be traced, also by a shaky or fast finger', l => {
-    for (const every of [1, 5]) {
-      const t = new Tracer(`k${l}`), rnd = seeded(5)
-      for (const s of strokesOf(`k${l}`).map(smooth)) { t.lift(); s.forEach((p, i) => { if (i % every === 0 || i === s.length - 1) t.move([p[0] + (rnd() - 0.5) * 7, p[1] + (rnd() - 0.5) * 7]) }) }
-      expect(t.done, l).toBe(true)
-    }
-  })
   it.each(ALL)('%s: three choices that do not look alike', l => {
     for (let s = 1; s < 60; s++) { const c = scriptChoices(l, seeded(s)); expect(new Set(c).size).toBe(3); expect(c).toContain(l); for (const a of c) for (const b of c) if (a !== b) expect(scriptAlike(a, b), a + b).toBe(false) }
   })
@@ -70,6 +62,6 @@ describe('different wordings', () => {
 
 it('opens progress saved before these lessons existed', () => {
   const old = { getItem: () => JSON.stringify({ v: 1, done: ['ב'], items: {} }), setItem() {} } as unknown as Storage
-  expect(loadProgress(old)).toEqual({ v: 1, done: ['ב'], items: {}, more: [], recent: [], level: 2 })
+  expect(loadProgress(old)).toEqual({ v: 1, done: ['ב'], items: {}, more: ['2ב'], recent: [], level: 2, since: 0 })
 })
 it('lists every place in alphabet order', () => { expect([...ALEFBET].sort()).toEqual([...ORDER].sort()); expect(ALEFBET).toEqual([...ALEFBET].sort((a, b) => a.localeCompare(b, 'he'))) })

@@ -57,12 +57,12 @@ export const SCENES: Record<string, (s: Stage) => Promise<Turn>> = {
     return { into: d, also: () => a.act('cheer') }
   },
   async ג(s) {
-    const a = await s.person('gad', 1.75, 0.2, 2), g = s.thing('gamal', 0.95, -4, 0.93, 0.3)
-    void s.move(2800, k => { g.position.x = -4 + 2.2 * k; g.rotation.z = Math.sin(k * 25) * 0.04 }); return { into: g, also: () => a.act('cheer') }
+    const a = await s.person('gad', 1.75, 0.2, 2), g = s.thing('gamal', 0.95, -4, 0.93, 0.3), from = g.position.x
+    void s.move(2800, k => { g.position.x = from + 2.2 * k; g.rotation.z = Math.sin(k * 25) * 0.04 }); return { into: g, also: () => a.act('cheer') }
   },
   async ע(s) {
-    const b = s.thing('buba', 0.85, 1.55, 0.85, 0.5), c = s.thing('anan', 0.75, -3.5, 2.9, -0.2)
-    s.every((_, t) => { b.rotation.y = Math.sin(t * 1.2) * 0.3 }); void s.move(4500, k => { c.position.x = -3.5 + 2.2 * k }); return { into: c }
+    const b = s.thing('buba', 0.85, 1.55, 0.85, 0.5), c = s.thing('anan', 0.75, -3.5, 2.9, -0.2), from = c.position.x
+    s.every((_, t) => { b.rotation.y = Math.sin(t * 1.2) * 0.3 }); void s.move(4500, k => { c.position.x = from + 2.2 * k }); return { into: c }
   },
   async פ(s) {
     const p = s.thing('parpar', 0.6, 1.5, 1.7, 0.6)

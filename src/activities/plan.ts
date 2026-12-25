@@ -42,13 +42,15 @@ export function huntRound(target: string, rng: Rng = Math.random): Thing[] {
   return shuffle([...THINGS.filter(t => t.letter === target), ...wrong.slice(0, 3)], rng)
 }
 
-/** How many letters of a word she has not met yet. */
+/** Letters of a word she has not met yet; soft ב כ פ are met separately from hard ones. They are shown and heard before the word is built. */
+const SOFT = /^[בכפ]\u05BF$/
+export const newUnits = (text: string, known: string[], met: string[] = []): string[] => { const ok = unlockedUnits(known); return [...new Set(units(text))].filter(u => !met.includes(`u${u}`) && (!ok.has(u) || SOFT.test(u))) }
 const unmet = (w: Word, known: string[]) => { const ok = unlockedUnits(known); return new Set(units(w.text).filter(u => !ok.has(u))).size }
-export interface Pick { items: Record<string, Item>; today: string; /** words shown lately, newest last */ recent?: string[]; rng?: Rng }
+export interface Pick { items: Record<string, Item>; today: string; /** words shown lately, newest last */ recent?: string[]; /** which exercise the answers belong to: words in handwriting are remembered apart */ kind?: string; rng?: Rng }
 /** Orders words for reading: fresh ones first, a missed one soon, and never the same few again and again. */
-export function rankWords(pool: Word[], cost: (w: Word) => number, { items, today, recent = [], rng = Math.random }: Pick): Word[] {
+export function rankWords(pool: Word[], cost: (w: Word) => number, { items, today, recent = [], kind = 'word_', rng = Math.random }: Pick): Word[] {
   const score = (w: Word) => {
-    const i = items[`word_${w.id}`], ago = recent.length - recent.lastIndexOf(w.id)
+    const i = items[`${kind}${w.id}`], ago = recent.length - recent.lastIndexOf(w.id)
     return cost(w) + (recent.includes(w.id) ? 104 - ago * 8 : 0) + (!i ? 0 : i.due <= today ? -6 : 4 + i.days * 3) + rng() * 10
   }
   return pool.filter(w => ids.has(`word_${w.id}`)).map(w => [score(w), w] as const).sort((a, b) => a[0] - b[0]).map(x => x[1])
@@ -58,7 +60,7 @@ const EVERY_WORD = [...new Map([...WORDS, ...VOWEL_WORDS].map(w => [w.id, w])).v
 export const wordsToBuild = (done: string[], target: string, pick: Pick, level = 2): Word[] => {
   const known = [...new Set([...done, target])], long = level >= 3
   const length = (w: Word) => { const n = clusters(w.text).length; return long ? Math.max(0, 3 - n) * 60 : Math.max(0, n - (level === 1 ? 2 : 3)) * 60 }
-  return rankWords(long ? EVERY_WORD : WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? (long && target === 'צ' ? 'ץ' : target)) ? 0 : 200) + unmet(w, known) * (long ? 6 : 25) + length(w), pick).slice(0, LEVELS[level - 1].words)
+  return rankWords(long ? EVERY_WORD : WORDS, w => (strip(w.text).includes(target) || strip(w.text).includes(FINALS[target]?.shape ?? (long && target === 'צ' ? 'ץ' : target)) ? 0 : 200) + unmet(w, known) * (long ? 6 : 25) + length(w) + (!long && 'בכפ'.includes(target) && !units(w.text).includes(target) && !strip(w.text).includes(FINALS[target]?.shape ?? '-') ? 40 : 0), pick).slice(0, LEVELS[level - 1].words)
 }
 /** Level 3: the same letter with three different vowels. */
 export function vowelQuestion(letter: string, rng: Rng = Math.random): { target: string; line: string; options: { text: string; line: string }[] } {

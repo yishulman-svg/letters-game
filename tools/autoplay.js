@@ -16,7 +16,7 @@ export async function trace(id, rounds = 2) {
     await sleep(150)
     for (const s of strokesOf(id).map(smooth)) {
       const at = p => [r.left + (p[0] + 6) / 112 * r.width, r.top + (p[1] + 6) / 112 * r.height]
-      send(cv, 'pointerdown', ...at(s[0])); for (const p of s) { send(cv, 'pointermove', ...at(p)); await sleep(4) } send(cv, 'pointerup', ...at(s.at(-1)))
+      send(cv, 'pointerdown', ...at(s[0])); for (const p of s) { send(cv, 'pointermove', ...at(p)); await sleep(4) } send(cv, 'pointerup', ...at(s.at(-1))); await sleep(30)
     }
     await until(() => cv.classList.contains('won'))
   }
@@ -47,7 +47,7 @@ async function choose(target, slip) {
 export async function playExtra(ids) {
   const { LINES } = await import('/src/content/lines.ts'), { MARKS } = await import('/src/content/vowels.ts'), { FINALS } = await import('/src/activities/plan.ts')
   const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], real = dev.voice.say; let asked = []
-  dev.voice.say = async lines => { asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
+  dev.voice.say = async ls => { const lines = ls.map(l => l.id ?? l); asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
   const map = () => document.querySelectorAll('.bar .round')[1], exit = () => document.querySelectorAll('.bar .round')[2]
   try {
     for (const id of ids) {
@@ -83,7 +83,7 @@ export async function playAll(ids, level = 2) {
   const { FINALS } = await import('/src/activities/plan.ts'), { PLACES } = await import('/src/world/map.ts'), { LINES } = await import('/src/content/lines.ts')
   const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], spoken = window.SPOKEN = new Set(), real = dev.voice.say
   const { soundOf } = await import('/src/activities/plan.ts'), TEXT = new Map(LINES.map(l => [l.id, l.text])); let heard = []
-  dev.voice.say = async (lines, o) => { heard = lines; for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
+  dev.voice.say = async (ls, o) => { const lines = ls.map(l => l.id ?? l); heard = lines; for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
   try {
     for (const id of ids) {
       const p = PLACES.find(q => q.id === id), t0 = performance.now(); let at = 'walk'
@@ -121,7 +121,7 @@ export async function sheet(ids, turns, cols = 6) {
 export async function playGames(ids = ['envelopes', 'bingo', 'bridge', 'candles'], slip = true) {
   const { LINES } = await import('/src/content/lines.ts'), { WORDS } = await import('/src/content/words.ts'), { VOWEL_WORDS } = await import('/src/content/vowels.ts'), { soundOf } = await import('/src/activities/plan.ts')
   const { KEYS } = await import('/src/content/keys.ts'), known = new Map(LINES.map(l => [l.id, l.text])), LOG = window.LOG = [], real = dev.voice.say; let asked = []
-  dev.voice.say = async lines => { asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
+  dev.voice.say = async ls => { const lines = ls.map(l => l.id ?? l); asked = lines; for (const l of lines) if (!known.has(l)) LOG.push('NO LINE ' + l); await sleep(40) }
   try {
     for (const [n, id] of ids.entries()) {
       let turns = 0, at = 'open'

@@ -12,7 +12,7 @@ for i in z.infolist():
     p = os.path.join(out, name)
     if not os.path.exists(p): open(p, 'wb').write(z.read(i))
     got[stem] = p
-ids = re.findall(r"\['([a-z]+_[a-z0-9]+)', '", open('src/content/lines.ts', encoding='utf-8').read())
+ids = json.loads(subprocess.run(['node', 'tools/check-lines.mjs', '--ids'], capture_output=True, text=True, encoding='utf-8', check=True).stdout)
 print(len(got), 'files;', 'missing:', [i for i in ids if i not in got], 'extra:', [g for g in got if g not in ids])
 def probe(k):
     p = got[k]

@@ -10,9 +10,9 @@ export const LEVELS = [
 export const MAX_LEVEL = LEVELS.length
 /** Finished levels are kept in `more` as "2ב". */
 export const levelKey = (level: number, letter: string) => `${level}${letter}`
-/** The levels she finished with this letter. A letter finished before there were levels counts as level 2. */
+/** The levels she finished with this letter. */
 export const starsOf = (p: Progress, letter: string): number[] =>
-  LEVELS.map(l => l.id as number).filter(n => p.more.includes(levelKey(n, letter)) || (n === 2 && p.done.includes(letter) && !LEVELS.some(l => p.more.includes(levelKey(l.id, letter)))))
+  LEVELS.map(l => l.id as number).filter(n => p.more.includes(levelKey(n, letter)))
 const ENOUGH = 5
 /** After five letters in her level, the next level is offered. It is only an idea: she decides. */
 export function suggested(p: Progress, letters: string[]): number | null {

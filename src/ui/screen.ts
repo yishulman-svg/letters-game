@@ -1,6 +1,6 @@
 import { strip } from '../learning/hebrew'
 import { LEVELS } from '../learning/levels'
-import { smooth, strokesOf, Tracer, type Pt } from '../activities/strokes'
+import { Tracer, type Pt } from '../activities/strokes'
 
 const ICON: Record<string, string> = {
   play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>',
@@ -131,47 +131,56 @@ export class Screen {
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. */
   trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<void> {
-    const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter)
+    const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
     cv.setAttribute('aria-label', `כתיבת האות ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const plain = strokesOf(letter).map(smooth), thick = letter[0] === 'k' ? 11 : 17, ink = thick - 1
-    let raf = 0, idle = performance.now(), told = false, finger = false
-    const line = (pts: Pt[], w: number, col: string, dash: number[] = []) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.lineWidth = w; c.strokeStyle = col; c.setLineDash(dash); c.stroke() }
+    const thick = letter[0] === 'k' ? 9 : 17, ink = thick - 1
+    // What she draws is shown as it is. It turns into the neat letter only when a stroke is right.
+    let raf = 0, idle = performance.now(), told = false, finger = false, help = guided, drawn: Pt[] = [], parts: Pt[][] = [], gone: { lines: Pt[][]; at: number } | null = null, misses = 0, end = 0
+    const line = (pts: Pt[], w: number, col: string, dash: number[] = []) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); if (pts.length === 1) c.lineTo(pts[0][0] + 0.01, pts[0][1]); c.lineWidth = w; c.strokeStyle = col; c.setLineDash(dash); c.stroke() }
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
-      const size = Math.round(cv.clientWidth * Math.min(devicePixelRatio, 2))
+      const size = Math.round(cv.clientWidth * Math.min(devicePixelRatio, 2)), plain = t.strokes
       if (size && cv.width !== size) cv.width = cv.height = size
       c.setTransform(size / 112, 0, 0, size / 112, size * 6 / 112, size * 6 / 112); c.clearRect(-6, -6, 112, 112); c.lineCap = c.lineJoin = 'round'
       for (const s of plain) line(s, thick, '#e9e2f3')
-      if (guided) for (const s of plain) line(s, 1.1, '#b9adcf', [1.5, 4])
+      if (help) for (const s of plain) line(s, 1.1, '#b9adcf', [1.5, 4])
       plain.forEach((s, i) => { if (i < t.stroke) line(s, ink, tint) })
       if (!t.done) {
         const s = plain[t.stroke], from = s[t.reached]
-        if (t.reached) line(s.slice(0, t.reached + 1), ink, tint)
-        if (guided) {
+        if (help) {
           for (const f of [0.35, 0.7]) { const i = Math.round((s.length - 1) * f); if (i > t.reached + 3) arrow(s[i], s[Math.min(i + 2, s.length - 1)]) }
           if (!finger && !calm) { const k = (Math.max(0, now - idle) / 1700) % 1.25, i = Math.min(s.length - 1, Math.round(t.reached + (s.length - 1 - t.reached) * Math.min(1, k))); dot(s[i], 5, '#ffffffcc'); dot(s[i], 3.4, '#ffc93c') }
         }
-        dot(from, thick * 0.38, '#fff'); dot(from, thick * 0.28, '#19b56b')
-        if (plain.length > 1 && !t.reached) { c.fillStyle = '#fff'; c.font = `700 ${thick * 0.41}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(t.stroke + 1), from[0], from[1] + 0.5) }
+        for (const p of parts) line(p, ink * 0.62, tint)
+        if (!finger) {
+          const big = gone && !calm ? 1 + 0.5 * Math.abs(Math.sin((now - gone.at) / 160)) : 1 // here is the place to try again
+          dot(from, thick * 0.38 * big, '#fff'); dot(from, thick * 0.28 * big, '#19b56b')
+          if (plain.length > 1 && !t.reached) { c.fillStyle = '#fff'; c.font = `700 ${thick * 0.41}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(t.stroke + 1), from[0], from[1] + 0.5) }
+        }
         if (now - idle > 11000 && !told) { told = true; onStuck() }
       }
+      if (gone) { const k = 1 - (now - gone.at) / 900; if (k <= 0) gone = null; else { c.globalAlpha = k * 0.7; for (const p of gone.lines) line(p, ink * 0.62, '#b9adcf'); c.globalAlpha = 1 } }
+      if (drawn.length) line(drawn, ink * 0.62, tint)
     }
     const dot = (p: Pt, r: number, col: string) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = col; c.fill() }
     const arrow = (p: Pt, q: Pt) => { c.save(); c.translate(...p); c.rotate(Math.atan2(q[1] - p[1], q[0] - p[0])); c.beginPath(); c.moveTo(-2.5, -3.6); c.lineTo(3, 0); c.lineTo(-2.5, 3.6); c.setLineDash([]); c.lineWidth = 2.3; c.strokeStyle = '#7d6ba3'; c.stroke(); c.restore() }
     return new Promise(done => {
-      const finish = () => { cancelAnimationFrame(raf); signal.removeEventListener('abort', finish); done() }
+      const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done() }
       const at = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6] }
-      const go = (e: PointerEvent) => {
-        if (t.done) return
-        const was = t.reached
-        for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) if (!t.done && t.move(at(x))) onStroke(t.stroke)
-        if (t.reached !== was) { idle = performance.now(); told = false }
-        if (t.done) { cv.classList.add('won'); setTimeout(finish, 900) }
+      const go = (e: PointerEvent) => { for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }
+      const up = (cancel: boolean) => {
+        if (!finger) return
+        finger = false; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []
+        if (r === 'part') parts.push(mine)
+        else if (r === 'done') { parts = []; misses = 0; if (!t.done) onStroke(t.stroke) }
+        else if (r === 'miss') { gone = { lines: t.reached ? [mine] : [...parts, mine], at: performance.now() }; if (!t.reached) parts = []; if (++misses % 2 === 0) onStuck(); if (misses > 2) help = true } // the arrows come back
+        cv.classList.toggle('won', t.done)
+        if (t.done) { if (r === 'done') onStroke(t.strokes.length); end = window.setTimeout(finish, 900) } // time to add a line, if she thinks one is missing
       }
-      cv.onpointerdown = e => { if (!e.isPrimary) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } finger = true; t.lift(); go(e) }
+      cv.onpointerdown = e => { if (!e.isPrimary) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); finger = true; drawn = []; go(e) }
       cv.onpointermove = e => { if (finger && e.isPrimary) go(e) }
-      cv.onpointerup = cv.onpointercancel = () => { finger = false; t.lift(); idle = performance.now() }
+      cv.onpointerup = e => { if (e.isPrimary) up(false) }; cv.onpointercancel = e => { if (e.isPrimary) up(true) }
       signal.addEventListener('abort', finish); raf = requestAnimationFrame(draw)
     })
   }
@@ -197,7 +206,7 @@ export class Screen {
     })
   }
   /** Choose the piece that fits; it then fills the frame. `start` is what the frame shows before. */
-  choose(options: string[], target: string, joined: string, signal: AbortSignal, cb: { right(tile: HTMLElement): void; wrong(option: string): void }, look: { start?: string; frame?: string; tiles?: string; /** a picture instead of the frame */ scene?: HTMLElement } = {}): Promise<void> {
+  choose(options: string[], target: string, joined: string, signal: AbortSignal, cb: { /** may return its feedback: the next question waits for it */ right(tile: HTMLElement): unknown; wrong(option: string): void }, look: { start?: string; frame?: string; tiles?: string; /** a picture instead of the frame */ scene?: HTMLElement } = {}): Promise<void> {
     const card = this.open(look.scene ? 'build game' : 'build'), row = el('div', 'slots', card), slot = el('span', `slot big next ${look.frame ?? ''}`, row), tray = el('div', `tiles ${look.tiles ?? ''}`, card)
     if (look.scene) row.replaceWith(look.scene)
     slot.innerHTML = look.start ?? `<i>${'\u25CC' + '\u05B8'}</i>`
@@ -209,7 +218,7 @@ export class Screen {
         b.onclick = () => {
           if (over) return
           if (x !== target) { b.classList.add('no'); b.disabled = true; setTimeout(() => b.classList.add('used'), 500); cb.wrong(x); return }
-          over = true; b.classList.add('used'); if (joined) { slot.className = `slot big full ${look.tiles ?? ''}`; slot.textContent = joined } else slot.classList.add('full'); slot.classList.remove('next'); cb.right(b); setTimeout(done, look.scene ? 1300 : 1500)
+          over = true; b.classList.add('used'); if (joined) { slot.className = `slot big full ${look.tiles ?? ''}`; slot.textContent = joined } else slot.classList.add('full'); slot.classList.remove('next'); const said = cb.right(b); void Promise.all([said, new Promise(r => setTimeout(r, look.scene ? 1300 : 1500))]).then(() => done(), () => done())
         }
       }
     })

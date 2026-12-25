@@ -23,9 +23,10 @@ export function summary(p: Progress) {
 }
 
 /** The page for parents: what she learned, what to practise, sound, and starting over. */
-export function parentPage(card: HTMLElement, p: Progress, settings: Settings, on: { change(s: Settings): void; reset(): void }): void {
+export function parentPage(card: HTMLElement, p: Progress, settings: Settings, kept: boolean, on: { change(s: Settings): void; /** false: it could not be erased */ reset(): boolean }): void {
   const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
   node('h2', 'להורים', page)
+  if (!kept) node('p', 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.', page, 'warn')
   const letters = node('section', '', page); node('h3', `אותיות: ${p.done.length} מתוך ${LETTERS.length + 1}`, letters)
   const table = node('div', '', letters, 'letters')
   for (const id of [...LETTERS.map(l => l.id), 'ץ'].sort((a, b) => a.localeCompare(b, 'he'))) {
@@ -52,6 +53,6 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, o
   ask.onclick = () => {
     ask.remove(); node('p', 'כל ההתקדמות תימחק ואי אפשר יהיה לשחזר אותה. למחוק?', reset)
     const no = node('button', 'לא, לשמור', reset, 'plain main'), yes = node('button', 'כן, למחוק', reset, 'plain'); no.type = yes.type = 'button'
-    no.onclick = () => { reset.replaceChildren(ask) }; yes.onclick = () => on.reset(); no.focus()
+    no.onclick = () => { reset.replaceChildren(ask) }; yes.onclick = () => { if (!on.reset()) node('p', 'המחיקה לא הצליחה. אפשר לנסות שוב, או למחוק את נתוני האתר בהגדרות הדפדפן.', reset, 'warn') }; no.focus()
   }
 }
