@@ -1,10 +1,23 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { makeThing } from '../world/things'
+
+/** An object as one shape for each colour. Twenty flowers or ten full crates then stay light to draw. The shapes are kept for the next exercise. */
+const light = new Map<string, THREE.Group>()
+function bulk(thing: string): THREE.Group {
+  if (!light.has(thing)) {
+    const from = makeThing(thing), by = new Map<THREE.Material, THREE.BufferGeometry[]>(), out = new THREE.Group(); from.updateMatrixWorld(true)
+    from.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld); for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); const k = m.material as THREE.Material; by.set(k, [...by.get(k) ?? [], g]) })
+    for (const [m, gs] of by) { out.add(new THREE.Mesh(mergeGeometries(gs), m)); gs.forEach(g => g.dispose()) }
+    light.set(thing, out)
+  }
+  return light.get(thing)!.clone()
+}
 
 /** Objects in rows of five, close to the eye, that she can touch and move. Everything hangs on the camera, so it looks the same in every stall. */
 export interface TraySpec { /** a share of the free part of the screen: left, top, width, height */ at: [number, number, number, number]; cols: number; rows: number; colour: string; /** no board under the objects */ bare?: boolean }
 interface Tray extends TraySpec { x: number; y: number; cell: number; board: THREE.Group | null; built: string }
-export interface Piece { object: THREE.Group; tray: string; slot: number; gone: boolean; hop: number; size: number; x: number; y: number; placed: boolean }
+export interface Piece { thing: string; object: THREE.Group; tray: string; slot: number; gone: boolean; hop: number; size: number; x: number; y: number; placed: boolean }
 const DEPTH = 5
 /** The boards lie a little farther away and are larger by as much, so that objects sit exactly in their squares. */
 const BACK = 1.13
@@ -13,6 +26,8 @@ const rounded = (w: number, h: number, r: number) => { const s = new THREE.Shape
 
 export class Table {
   readonly pieces: Piece[] = []
+  /** what belongs on the tray, for an exercise of putting there */
+  goal = 0
   private trays = new Map<string, Tray>()
   private group = new THREE.Group()
   private waiting: ((p: Piece) => void) | null = null
@@ -36,8 +51,8 @@ export class Table {
   private drop(t: Tray) { t.board?.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } }); t.board?.removeFromParent(); t.board = null }
   tray(id: string, spec: TraySpec) { const old = this.trays.get(id); if (old) this.drop(old); this.trays.set(id, { ...spec, x: 0, y: 0, cell: 1, board: null, built: '' }); this.age = 1 }
   put(thing: string, tray: string, slot: number): Piece {
-    const object = new THREE.Group(), o = makeThing(thing); o.rotation.set(0.1, -0.22, 0); o.traverse(m => { m.castShadow = m.receiveShadow = false }); object.add(o); this.group.add(object)
-    const p: Piece = { object, tray, slot, gone: false, hop: 0, size: 0, x: 0, y: 0, placed: false }; this.pieces.push(p); return p
+    const object = new THREE.Group(), o = bulk(thing); o.rotation.set(0.1, -0.22, 0); o.traverse(m => { m.castShadow = m.receiveShadow = false }); object.add(o); this.group.add(object)
+    const p: Piece = { thing, object, tray, slot, gone: false, hop: 0, size: 0, x: 0, y: 0, placed: false }; this.pieces.push(p); return p
   }
   in(tray: string) { return this.pieces.filter(p => p.tray === tray && !p.gone).sort((a, b) => a.slot - b.slot) }
   /** The first free place of a tray. */

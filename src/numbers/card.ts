@@ -23,13 +23,56 @@ export function frame(t: Task): string {
 }
 /** A number line with one jump for every step. The place where the jumps end is marked, not named. */
 export function line(t: Task): string {
-  const top = Math.max(t.a, answerOf(t)) > 10 ? 20 : 10, from = top === 20 ? 5 : 0, W = 300 / (top - from), X = (n: number) => 12 + (n - from) * W, end = answerOf(t)
+  const top = Math.max(t.a, answerOf(t)) > 10 ? 20 : 10, from = top === 20 && Math.min(t.a, answerOf(t)) >= 5 ? 5 : 0, W = 300 / (top - from), X = (n: number) => 12 + (n - from) * W, end = answerOf(t)
   let out = `<path d="M6 52H318" stroke="#7d6ba3" stroke-width="2.500" stroke-linecap="round"/>`
   for (let n = from; n <= top; n++) out += `<path d="M${X(n)} 47v10" stroke="#7d6ba3" stroke-width="2"/>${n === end ? `<circle cx="${X(n)}" cy="66" r="8" fill="#fff1cf" stroke="#ffb52e" stroke-width="2"/>` : `<text x="${X(n)}" y="71" font-size="13" font-weight="700" text-anchor="middle" fill="${n === t.a ? DOT[0] : '#4a3b70'}">${n}</text>`}`
   const s = t.kind === 'sub' ? -1 : 1
   for (let i = 0; i < t.b; i++) { const p = X(t.a + s * i), q = X(t.a + s * (i + 1)); out += `<path d="M${p} 44Q${(p + q) / 2} 8 ${q} 44" fill="none" stroke="${DOT[1]}" stroke-width="3" stroke-linecap="round"/>` }
   return `<svg viewBox="0 0 324 80" role="img" aria-label="ישר מספרים">${out}<circle cx="${X(t.a)}" cy="52" r="6" fill="${DOT[0]}"/></svg>`
 }
+
+const svgOf = (w: number, h: number, label: string, body: string) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${body}</svg>`
+/** Tens as rods of ten, ones as single squares. In adding, the second number is blue; in taking away, what goes is crossed out. */
+export function blocks(t: Task): string {
+  const rod = (x: number, c: string, off: boolean) => { let s = ''; for (let i = 0; i < 10; i++) s += `<rect x="${x}" y="${4 + i * 8}" width="12" height="8" fill="${c}"${off ? ' opacity=".25"' : ''} stroke="#fff" stroke-width="1"/>`; return s + (off ? `<path d="M${x - 1} 82L${x + 13} 6" stroke="#2b2140" stroke-width="2.500" stroke-linecap="round"/>` : '') }
+  const one = (x: number, y: number, c: string, off: boolean) => `<rect x="${x}" y="${y}" width="13" height="13" rx="2" fill="${c}"${off ? ' opacity=".25"' : ''}/>${off ? `<path d="M${x} ${y + 13}L${x + 13} ${y}" stroke="#2b2140" stroke-width="2.500" stroke-linecap="round"/>` : ''}`
+  let out = '', x = 6
+  const put = (n: number, c: string, away = 0) => {
+    const tens = Math.floor(n / 10), ones = n % 10
+    for (let i = 0; i < tens; i++) { out += rod(x, c, i >= tens - Math.floor(away / 10)); x += i === 4 ? 21 : 16 }
+    if (tens) x += 5
+    for (let i = 0; i < ones; i++) out += one(x + Math.floor(i / 5) * 17, 4 + (i % 5) * 16, c, i >= ones - away % 10)
+    if (ones) x += ones > 5 ? 34 : 17
+  }
+  if (t.kind === 'sub') put(t.a, DOT[0], t.b); else { put(t.a, DOT[0]); if (t.kind !== 'count') { x += 14; put(t.b, DOT[1]) } }
+  return svgOf(Math.max(x + 4, 150), 90, 'עשרות ויחידות', out)
+}
+/** Jumps on an empty number line: first the tens, then the ones. Only the start and the size of the jumps are written. */
+export function jumps(t: Task): string {
+  const tens = Math.floor(t.b / 10), ones = t.b % 10, sum = tens * 34 + ones * 15, s = t.kind === 'sub' ? -1 : 1, W = Math.max(200, sum + 80), y = 58; let x = s > 0 ? 40 : W - 40, out = `<path d="M8 ${y}H${W - 8}" stroke="#7d6ba3" stroke-width="2.500" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="5" fill="${DOT[0]}"/><text x="${x}" y="${y + 20}" font-size="15" font-weight="700" text-anchor="middle" fill="${DOT[0]}">${t.a}</text>`
+  for (let i = 0; i < tens + ones; i++) { const w = i < tens ? 34 : 15, to = x + s * w; out += `<path d="M${x} ${y - 5}Q${(x + to) / 2} ${y - (i < tens ? 52 : 28)} ${to} ${y - 5}" fill="none" stroke="${i < tens ? DOT[1] : '#ff8a1f'}" stroke-width="3" stroke-linecap="round"/>`; if (i < tens) out += `<text x="${(x + to) / 2}" y="${y - 34}" font-size="11" font-weight="700" text-anchor="middle" fill="#4a3b70">${s > 0 ? '+' : '−'}10</text>`; x = to }
+  return svgOf(W, 84, 'קפיצות על ישר מספרים', out + `<circle cx="${x}" cy="${y + 14}" r="8" fill="#fff1cf" stroke="#ffb52e" stroke-width="2"/>`)
+}
+/** The number and its neighbours. The one that is asked for is empty. `now`: the one that is being counted. */
+export function strip(t: Task, wide = true, now = -1, shown = false): string {
+  const hidden = answerOf(t), a = Math.min(t.a, hidden), ns = (wide ? [a - 2, a - 1, a, a + 1, a + 2, a + 3] : [a, a + 1]).filter(n => n >= 0 && n <= 100), S = 50
+  const W = Math.max(240, ns.length * S + 8)
+  return svgOf(W, 58, 'מספרים לפי הסדר', `<g transform="translate(${(W - ns.length * S - 8) / 2} 0)">` + ns.map((n, i) => { const gap = n === hidden && !shown; return `<rect x="${4 + i * S + 2}" y="5" width="${S - 4}" height="48" rx="10" fill="${gap ? '#fff1cf' : n === now ? '#c9f0dc' : '#fff'}" stroke="${gap ? '#ffb52e' : '#cbbfe0'}" stroke-width="2.500"${gap ? ' stroke-dasharray="6 5"' : ''}/><text x="${4 + i * S + S / 2}" y="37" font-size="22" font-weight="700" text-anchor="middle" fill="${gap ? '#b3a5cb' : n === t.a ? DOT[0] : '#4a3b70'}">${gap ? '?' : n}</text>` }).join('') + '</g>')
+}
+/** A pin somewhere between 0 and 100. Only the whole tens are marked. */
+export function pin(n: number): string {
+  const X = (v: number) => 16 + v * 2.9; let out = `<path d="M10 56H312" stroke="#7d6ba3" stroke-width="2.500" stroke-linecap="round"/>`
+  for (let v = 0; v <= 100; v += 10) out += `<path d="M${X(v)} ${v % 50 ? 51 : 47}v${v % 50 ? 10 : 18}" stroke="#7d6ba3" stroke-width="2"/>${v % 50 ? '' : `<text x="${X(v)}" y="80" font-size="14" font-weight="700" text-anchor="middle" fill="#4a3b70">${v}</text>`}`
+  return svgOf(324, 86, 'ישר מספרים עד מאה', out + `<path d="M${X(n)} 54C${X(n) - 15} 34 ${X(n) - 13} 14 ${X(n)} 14S${X(n) + 15} 34 ${X(n)} 54Z" fill="${DOT[0]}"/><circle cx="${X(n)}" cy="28" r="5" fill="#fff"/>`)
+}
+/** A picture that fits the size of the numbers. */
+export function draw(t: Task, other: boolean): string {
+  if (t.kind === 'order') return strip(t)
+  const top = Math.max(t.a, t.b, answerOf(t))
+  if (t.kind === 'compare') return blocks(t)
+  return top <= 20 && t.b < 10 ? (other && t.kind !== 'count' ? line(t) : frame(t)) : other && t.kind !== 'count' ? jumps(t) : blocks(t)
+}
+export const SIGNS = [['<', -1], ['=', 0], ['>', 1]] as const
 
 export type Answer = number | 'help' | 'unclear'
 export class SumCard {
@@ -46,17 +89,18 @@ export class SumCard {
   }
   /** The upper edge of the card on the screen. */
   get top() { return this.card.isConnected && !this.card.hidden && this.card.classList.contains('sums') ? this.card.getBoundingClientRect().top : innerHeight - 110 }
-  /** The exercise in digits, with a frame for the answer. A bare number has no frame. */
-  exercise(t: Task | null, frame = true) {
+  /** The exercise in digits, with a frame for the answer. A bare number has no frame. `sign`: the frame is between the two numbers. */
+  exercise(t: Task | null, frame = true, sign = false) {
     this.eq.hidden = !t; if (!t) return
-    this.eq.textContent = written(t); this.box = null
-    if (frame && t.kind !== 'count') { this.eq.append(' = '); this.box = el('span', 'answer', this.eq, '?') }
+    this.eq.textContent = sign ? `${t.a} ` : written(t); this.box = null
+    if (sign) { this.box = el('span', 'answer', this.eq, '?'); this.eq.append(` ${t.b}`) } else if (frame && t.kind !== 'count') { this.eq.append(' = '); this.box = el('span', 'answer', this.eq, '?') }
+    this.eq.classList.toggle('long', this.eq.textContent!.length > 9)
   }
   draw(html: string | null) { this.picture.hidden = !html; this.picture.innerHTML = html ?? '' }
-  /** Answers to press, smallest first, as on the number line. */
-  choices(options: number[]) {
+  /** Answers to press, smallest first, as on the number line. `sides`: in the order they lie on the table. `names`: what is written on them. */
+  choices(options: number[], sides = false, names?: Map<number, string>) {
     this.tray.hidden = false; this.tray.className = 'tiles'; this.tray.dir = 'ltr'; this.tray.replaceChildren()
-    for (const n of [...options].sort((a, b) => a - b)) { const b = button('tile', String(n), String(n), this.tray); b.dataset.n = String(n); b.onclick = () => this.answer(n) }
+    for (const n of sides ? options : [...options].sort((a, b) => a - b)) { const name = names?.get(n) ?? String(n), b = button('tile', { '<': 'קטן מ', '>': 'גדול מ', '=': 'שווה' }[name] ?? name, name.replace('<', '&lt;'), this.tray); b.dataset.n = String(n); b.onclick = () => this.answer(n) }
   }
   offerHelp() { this.help ??= button('hint', 'לראות עם חפצים', svg('do'), this.card); this.help.hidden = false; this.help.onclick = () => this.answer('help') }
   noHelp() { if (this.help) this.help.hidden = true }
@@ -66,11 +110,11 @@ export class SumCard {
   /** The next thing she presses or writes. */
   next(): Promise<Answer> { return new Promise((ok, no) => { if (this.signal.aborted) return no(new Error('left')); this.signal.addEventListener('abort', () => no(new Error('left')), { once: true }); this.wait = ok }) }
   wrong(n: number) { const b = this.tray.querySelector<HTMLButtonElement>(`[data-n="${n}"]`); if (b) { b.classList.add('no'); b.disabled = true; setTimeout(() => b.classList.add('used'), 500) } }
-  right(n: number) { if (this.box) { this.box.textContent = String(n); this.box.classList.add('full') } for (const b of this.tray.querySelectorAll<HTMLButtonElement>('.tile')) { b.disabled = true; if (b.dataset.n === String(n)) b.classList.add('yes'); else b.classList.add('used') } this.noHelp() }
+  right(n: number, name = String(n)) { if (this.box) { this.box.textContent = name; this.box.classList.add('full') } for (const b of this.tray.querySelectorAll<HTMLButtonElement>('.tile')) { b.disabled = true; if (b.dataset.n === String(n)) b.classList.add('yes'); else b.classList.add('used') } this.noHelp() }
   /** An empty page with one square for each digit. It is read when every square has something in it and the finger has rested. */
   page(digits: number) {
     this.tray.hidden = false; this.tray.className = 'tiles pad'; this.tray.dir = 'ltr'; this.tray.replaceChildren()
-    const cv = el('canvas', '', this.tray), again = button('wipe', 'למחוק ולכתוב שוב', svg('turn'), this.tray), c = cv.getContext('2d')!; cv.style.aspectRatio = String(digits); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'דף לכתיבת התשובה עם האצבע')
+    const cv = el('canvas', '', this.tray), again = button('wipe', 'למחוק ולכתוב שוב', svg('turn'), this.tray), c = cv.getContext('2d')!; cv.style.aspectRatio = String(digits); cv.style.setProperty('--d', String(digits)); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'דף לכתיבת התשובה עם האצבע')
     const lines: Pt[][][] = Array.from({ length: digits }, () => []), tint = '#7c4dff'; let now: Pt[] | null = null, at = 0, timer = 0
     const draw = () => {
       const h = Math.round(cv.clientHeight * Math.min(devicePixelRatio, 2)); if (!h) return; if (cv.height !== h) { cv.height = h; cv.width = h * digits }

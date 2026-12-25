@@ -11,7 +11,7 @@ export const mixed = <T>(xs: T[], rng: Rng = Math.random): T[] => { const a = [.
 const pairs = (as: number[], bs: (a: number) => number[], kind: Task['kind']): Task[] => as.flatMap(a => bs(a).map(b => ({ kind, a, b })))
 const count = (ns: number[]): Task[] => ns.map(a => ({ kind: 'count', a, b: 0 }))
 
-/** The answer. For `compare` it is the larger number; two sides are never equal. */
+/** The answer. For `compare` it is the larger number; two sides are equal only when a sign is chosen. */
 export const answerOf = ({ kind, a, b }: Task): number => kind === 'count' ? a : kind === 'sub' ? a - b : kind === 'compare' ? Math.max(a, b) : a + b
 export const itemOf = ({ kind, a, b }: Task): string => kind === 'count' ? `n_${a}` : `n_${a}${{ add: '+', sub: '-', compare: '?', order: b > 0 ? '>' : '<' }[kind]}${kind === 'order' ? '' : b}`
 export function taskOf(id: string): Task | null {
@@ -43,6 +43,12 @@ export function pool(stall: string, level: number): Task[] {
   }
   return []
 }
+/** Numbers for "which one lives here on the line up to 100": far enough apart to be told by eye. */
+export function placesNear(n: number, rng: Rng = Math.random): number[] {
+  const turned = (n % 10) * 10 + Math.floor(n / 10), out = [n] // 73 for 37 is the likely mistake
+  for (const x of [turned, ...mixed(range(3, 97), rng)]) if (out.length < 3 && x > 2 && x < 98 && out.every(o => Math.abs(o - x) >= 18)) out.push(x)
+  return out
+}
 /** Nothing to work out: 4 + 0, 4 - 0, 4 - 4. One in a lesson is enough. */
 const easy = (t: Task) => (t.kind === 'add' || t.kind === 'sub') && (!t.a || !t.b || answerOf(t) === 0)
 /** Exercises for one lesson: first what she missed and is due again, then others. Never the same answer twice in a row when it can be helped. */
@@ -51,9 +57,10 @@ export function tasks(stall: string, level: number, n: number, p: Pick<Progress,
   const due = dueItems(Object.values(p.items).filter(i => ids.has(i.id) && !not.includes(i.id)), today).slice(0, Math.ceil(n / 2)).map(i => taskOf(i.id)!)
   const rest = mixed(all.filter(t => !not.includes(itemOf(t)) && !due.some(d => itemOf(d) === itemOf(t))), rng)
   for (const t of due) out.push(t)
+  const same = new Set(all.map(t => t.kind)).size === 1 // else the kinds take turns
   while (out.length < n && rest.length) {
-    const last = out[out.length - 1], fits = (t: Task) => !last || answerOf(t) !== answerOf(last), enough = out.some(easy)
-    let i = rest.findIndex(t => fits(t) && !(enough && easy(t))); if (i < 0) i = Math.max(0, rest.findIndex(fits))
+    const last = out[out.length - 1], turn = (t: Task) => !last || t.kind !== last.kind || same, fits = (t: Task) => !last || answerOf(t) !== answerOf(last), enough = out.some(easy)
+    let i = rest.findIndex(t => turn(t) && fits(t) && !(enough && easy(t))); if (i < 0) i = Math.max(0, rest.findIndex(fits))
     out.push(...rest.splice(i, 1))
   }
   return out

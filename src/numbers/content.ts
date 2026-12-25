@@ -19,7 +19,7 @@ export const STALLS: Stall[] = [
   { id: 'train', face: '30+20', name: 'חִבּוּר וְחִסּוּר עַד מֵאָה', tint: '#3fa35a', things: ['tapuz'], tales: [{ line: 'tale_train_1', task: t('add', 30, 20), thing: 'tapuz' }, { line: 'tale_train_2', task: t('sub', 47, 20), thing: 'tapuz' }] },
 ]
 /** Stalls that can be played now. The others stand in the street and open in the coming stages. */
-export const OPEN = ['apples', 'bakery', 'baskets', 'doves']
+export const OPEN = ['apples', 'bakery', 'baskets', 'doves', 'scales', 'crates', 'flowers', 'icecream']
 export const LEVEL_NAMES = ['חֲפָצִים', 'צִיּוּרִים', 'מִסְפָּרִים']
 export const stallKey = (level: number, id: string) => `n${level}_${id}`
 
@@ -69,5 +69,9 @@ export const NUMBER_LINES: [string, Row[]][] = [
     ['say_n_ten', 'קֹדֶם נַשְׁלִים לְעֶשֶׂר, וְאָז נוֹסִיף אֶת הַשְּׁאָר.'], ['say_n_soon', 'הַדּוּכָן הַזֶּה עוֹד מִתְכּוֹנֵן. בּוֹאִי נֵלֵךְ לְדוּכָן אַחֵר!'],
     ['say_n_share', 'סַפְּרִי בַּבַּיִת מָה סָפַרְתְּ הַיּוֹם.'], ['say_n_gate', 'הַשַּׁעַר הַזֶּה מוֹבִיל לְעוֹלַם הַמִּסְפָּרִים. בּוֹאִי נִכָּנֵס!'], ['tab_numbers', 'מִסְפָּרִים'],
     ['nlvl_1', 'רָמָה אַחַת: סוֹפְרוֹת חֲפָצִים.'], ['nlvl_2', 'רָמָה שְׁתַּיִם: פּוֹתְרוֹת עִם צִיּוּרִים.'], ['nlvl_3', 'רָמָה שָׁלוֹשׁ: פּוֹתְרוֹת וְכוֹתְבוֹת מִסְפָּרִים.'],
+  ]],
+  ['תוספת: סימנים, מקום על הישר ומשחקים', [
+    ['say_n_same', 'שִׂימִי בַּמַּגָּשׁ הָרֵיק בְּדִיּוּק אוֹתוֹ מִסְפָּר.'], ['say_n_sign', 'אֵיזֶה סִימָן מַתְאִים כָּאן?'], ['say_n_mouth', 'הַצַּד הַפָּתוּחַ שֶׁל הַסִּימָן פּוֹנֶה תָּמִיד לַמִּסְפָּר הַגָּדוֹל.'], ['say_n_equal', 'שְׁנֵי הַצְּדָדִים שָׁוִים!'],
+    ['say_n_here', 'אֵיזֶה מִסְפָּר נִמְצָא כָּאן עַל הַיָּשָׁר?'],
   ]],
 ]

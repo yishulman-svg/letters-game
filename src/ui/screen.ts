@@ -137,7 +137,7 @@ export class Screen {
     const v = el('div', 'veil', this.root); void v.offsetWidth; v.classList.add('on')
     await new Promise(r => setTimeout(r, 380)); change(); await new Promise(r => setTimeout(r, 260)); v.classList.remove('on'); setTimeout(() => v.remove(), 420)
   }
-  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>` } }
+  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b dir="${/\d/.test(letter) ? 'ltr' : 'rtl'}">${letter.replace('<', '&lt;')}</b>` } }
   clear() { this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
   /** An empty card for a lesson. */
   open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }

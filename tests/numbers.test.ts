@@ -3,7 +3,10 @@ import { LINES } from '../src/content/lines'
 import { answer, newItem } from '../src/learning/mastery'
 import { emptyProgress, Keeper, KEY, loadProgress, startOver } from '../src/learning/store'
 import { NUMBER_LINES, OPEN, STALLS, stallKey } from '../src/numbers/content'
-import { answerOf, coloured, itemOf, nameOf, nextStall, options, pool, question, sayNumber, solved, starsAt, taskOf, tasks, written } from '../src/numbers/plan'
+import { frame, jumps, line, pin, strip, blocks, draw } from '../src/numbers/card'
+import { styleOf } from '../src/numbers/lay'
+import { canMake } from '../src/world/things'
+import { answerOf, coloured, itemOf, nameOf, nextStall, options, placesNear, pool, question, sayNumber, solved, starsAt, taskOf, tasks, written } from '../src/numbers/plan'
 
 const seeded = (n: number) => () => (n = (n * 16807) % 2147483647) / 2147483647
 const IDS = STALLS.map(s => s.id), LEVELS = [1, 2, 3], every = IDS.flatMap(s => LEVELS.map(l => [s, l] as const)), known = new Set(LINES.map(l => l.id))
@@ -43,6 +46,25 @@ describe('answers to choose from', () => {
   it('offers mistakes that are really made', () => {
     const seen = (t: Parameters<typeof options>[0]) => { const s = new Set<number>(); for (let i = 1; i < 60; i++) options(t, 4, seeded(i)).forEach(x => s.add(x)); return s }
     expect(seen({ kind: 'count', a: 13, b: 0 })).toContain(12); expect(seen({ kind: 'sub', a: 7, b: 3 })).toContain(10); expect(seen({ kind: 'count', a: 46, b: 0 })).toContain(64); expect([...seen({ kind: 'add', a: 30, b: 20 })].every(x => x % 10 === 0)).toBe(true)
+  })
+})
+describe('what is shown', () => {
+  it('places on the line to 100 can be told apart by eye', () => { for (let n = 21; n < 100; n++) for (let k = 1; k < 6; k++) { const o = placesNear(n, seeded(k)); expect(o, String(n)).toHaveLength(3); expect(o[0]).toBe(n); for (const a of o) for (const b of o) if (a !== b) expect(Math.abs(a - b)).toBeGreaterThanOrEqual(18) } })
+  it('comparing and neighbours take turns in one lesson', () => { for (const l of LEVELS) for (let k = 1; k < 20; k++) expect(new Set(tasks('scales', l, 4, { items: {} }, '2026-01-01', seeded(k)).map(t => t.kind)).size).toBe(2) })
+  it('pictures have the right number of things, and never write the answer', () => {
+    const n = (x: string, r: RegExp) => (x.match(r) ?? []).length, says = (x: string, v: number) => new RegExp(`>${v}</text>`).test(x)
+    for (const [s, l] of every) for (const t of pool(s, l).filter((_, i, a) => a.length < 200 || i % 11 === 0)) {
+      for (const o of [true, false]) expect(draw(t, o)).toMatch(/^<svg/)
+      const r = answerOf(t), big = Math.max(t.a, r) > 20
+      if (t.kind === 'order') { expect(says(strip(t), r), itemOf(t)).toBe(false); expect(says(strip(t, true, r, true), r)).toBe(true) }
+      if ((t.kind === 'add' || t.kind === 'sub') && !big) { expect(n(frame(t), /<circle/g)).toBe(t.kind === 'add' ? r : t.a); if (t.b < 10) { expect(n(line(t), /fill="none"/g)).toBe(t.b); expect(says(line(t), r), itemOf(t)).toBe(false); expect(line(t)).not.toMatch(/cx="-/) } }
+      if (big && t.kind !== 'compare' && t.kind !== 'order') { const all = t.kind === 'add' ? t.a + t.b : t.a, tens = Math.floor(t.a / 10) + (t.kind === 'add' ? Math.floor(t.b / 10) : 0); expect(n(blocks(t), /<rect/g)).toBe(tens * 10 + (all - tens * 10)); if (t.kind !== 'count') expect(n(jumps(t), /fill="none"/g)).toBe(Math.floor(t.b / 10) + t.b % 10) }
+    }
+    expect(pin(37)).not.toContain('>37<')
+  })
+  it('every object and its crate can be made, and exercises fit their trays', () => {
+    for (const s of STALLS) for (const w of [...s.things, ...s.tales.map(t => t.thing)]) { expect(canMake(w), w).toBe(true); if (['scales', 'crates', 'store', 'train'].includes(s.id)) expect(canMake(`argaz_${w}`), w).toBe(true) }
+    for (const [s, l] of every) for (const t of pool(s, l).filter(t => t.kind !== 'order')) { const k = styleOf(t, ['store', 'train'].includes(s)); if (k === 'ten' && t.kind === 'add') expect(Math.max(t.a, t.b)).toBeLessThanOrEqual(10); if (k === 'ones') expect(Math.max(t.a, t.b, answerOf(t))).toBeLessThanOrEqual(10) }
   })
 })
 describe('speaking', () => {
