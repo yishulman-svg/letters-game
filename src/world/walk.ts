@@ -1,33 +1,48 @@
-import { BOXES, EDGE, ROUNDS, type Point } from './map'
+import { BOXES, inPark, ROUNDS, type Point } from './map'
 
-const BODY = 0.42, STEP = 0.5, MIN_X = -26, MIN_Z = -28, N = 106
+const BODY = 0.42, STEP = 0.5, MIN_X = -26, MIN_Z = -28, N = 106, ROWS = 214
 
-export function blocked(x: number, z: number): boolean {
-  if (Math.hypot(x - EDGE.x, z - EDGE.z) > EDGE.r) return true
-  for (const [a, b, c, d] of BOXES) if (x > a - BODY && x < c + BODY && z > b - BODY && z < d + BODY) return true
-  for (const [a, b, r] of ROUNDS) if (Math.hypot(x - a, z - b) < r + BODY) return true
+// Obstacles sorted into tiles, so each check looks only at what is near.
+const TILE = 4, tiles = new Map<number, { boxes: typeof BOXES; rounds: typeof ROUNDS }>()
+const tile = (x: number, z: number) => Math.floor(x / TILE) * 1000 + Math.floor(z / TILE)
+function put(x0: number, z0: number, x1: number, z1: number, f: (t: { boxes: typeof BOXES; rounds: typeof ROUNDS }) => void) {
+  for (let i = Math.floor((x0 - 0.5) / TILE); i <= Math.floor((x1 + 0.5) / TILE); i++) for (let j = Math.floor((z0 - 0.5) / TILE); j <= Math.floor((z1 + 0.5) / TILE); j++) {
+    const k = i * 1000 + j; if (!tiles.has(k)) tiles.set(k, { boxes: [], rounds: [] }); f(tiles.get(k)!)
+  }
+}
+for (const b of BOXES) put(b[0], b[1], b[2], b[3], t => t.boxes.push(b))
+for (const r of ROUNDS) put(r[0] - r[2], r[1] - r[2], r[0] + r[2], r[1] + r[2], t => t.rounds.push(r))
+
+/** `spare` keeps a little extra distance, so that a long straight walk never brushes a corner. */
+export function blocked(x: number, z: number, spare = 0): boolean {
+  const w = BODY + spare
+  if (!inPark(x, z)) return true
+  const near = tiles.get(tile(x, z))
+  if (!near) return false
+  for (const [a, b, c, d] of near.boxes) if (x > a - w && x < c + w && z > b - w && z < d + w) return true
+  for (const [a, b, r] of near.rounds) if (Math.hypot(x - a, z - b) < r + w) return true
   return false
 }
 const at = (i: number): Point => [MIN_X + (i % N) * STEP, MIN_Z + Math.floor(i / N) * STEP]
-const lineClear = (a: Point, b: Point): boolean => {
+const lineClear = (a: Point, b: Point, spare = 0): boolean => {
   const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.08))
-  for (let i = 0; i <= n; i++) if (blocked(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)) return false
+  for (let i = 0; i <= n; i++) if (blocked(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, spare)) return false
   return true
 }
 
 /** Grid points she can really get to from the square, so no pocket behind a wall counts as free. */
 const OPEN: Uint8Array = (() => {
-  const seen = new Uint8Array(N * N), start = Math.round(-MIN_Z / STEP) * N + Math.round(-MIN_X / STEP), queue = [start]
+  const seen = new Uint8Array(N * ROWS), start = Math.round(-MIN_Z / STEP) * N + Math.round(-MIN_X / STEP), queue = [start]
   seen[start] = 1
   for (let i = queue.pop(); i !== undefined; i = queue.pop()) for (const j of [i - 1, i + 1, i - N, i + N]) {
-    if (j < 0 || j >= N * N || seen[j] || !lineClear(at(i), at(j))) continue
+    if (j < 0 || j >= N * ROWS || seen[j] || !lineClear(at(i), at(j))) continue
     seen[j] = 1; queue.push(j)
   }
   return seen
 })()
 function nearestNode(p: Point, visible: boolean): number {
   let best = -1, bd = Infinity
-  for (let i = 0; i < N * N; i++) if (OPEN[i]) {
+  for (let i = 0; i < N * ROWS; i++) if (OPEN[i]) {
     const q = at(i), d = Math.hypot(q[0] - p[0], q[1] - p[1])
     if (d < bd && (!visible || d > 1.5 || lineClear(p, q))) { bd = d; best = i }
   }
@@ -41,8 +56,8 @@ export function route(from: Point, to: Point): Point[] {
   const goal: Point = inside && lineClear(at(end), to) ? to : at(end)
   const lead: Point[] = blocked(...from) ? [nearestFree(...from)] : []
   const start = lead[0] ?? from
-  if (lineClear(start, goal)) return [...lead, goal]
-  const s = nearestNode(start, true), cost = new Float32Array(N * N).fill(Infinity), prev = new Int32Array(N * N).fill(-1), shut = new Uint8Array(N * N)
+  if (lineClear(start, goal, 0.03)) return [...lead, goal]
+  const s = nearestNode(start, true), cost = new Float32Array(N * ROWS).fill(Infinity), prev = new Int32Array(N * ROWS).fill(-1), shut = new Uint8Array(N * ROWS)
   const [gx, gz] = at(end), h = (i: number) => { const q = at(i); return Math.hypot(q[0] - gx, q[1] - gz) }
   const heap: [number, number][] = []
   const push = (e: [number, number]) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
@@ -65,7 +80,7 @@ export function route(from: Point, to: Point): Point[] {
   const out: Point[] = []
   for (let here = start, k = 0; k < nodes.length;) {
     let far = k
-    for (let j = nodes.length - 1; j > k; j--) if (lineClear(here, nodes[j])) { far = j; break }
+    for (let j = nodes.length - 1; j > k; j--) if (lineClear(here, nodes[j], 0.03)) { far = j; break }
     here = nodes[far]; out.push(here); k = far + 1
   }
   return [...lead, ...out]

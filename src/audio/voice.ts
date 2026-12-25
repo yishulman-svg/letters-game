@@ -1,7 +1,21 @@
 import { LINES } from '../content/lines'
+import recorded from '../content/recorded.json'
+import same from '../content/same-sound.json'
 
 const TEXT = new Map(LINES.map(l => [l.id, l.text]))
 const url = (id: string) => `${import.meta.env.BASE_URL}audio/${id}.mp3`
+/** The recording to play for a line: its own, one with the same sound, or one with the same words. */
+const have = new Set(recorded), byText = new Map(LINES.filter(l => have.has(l.id)).map(l => [l.text, l.id]))
+export function fileFor(id: string): string | null {
+  const twin = (same as Record<string, string>)[id]
+  return have.has(id) ? id : twin && have.has(twin) ? twin : byText.get(TEXT.get(id)!) ?? null
+}
+/** Until a line is recorded, the device's own Hebrew voice reads it, if there is one inside the device (nothing is sent anywhere). */
+const synth = typeof speechSynthesis === 'undefined' ? null : speechSynthesis
+const hebrew = () => synth?.getVoices().find(v => /^(he|iw)/i.test(v.lang) && v.localService)
+/** A bare pointed letter confuses these voices, so a silent א follows it. Lone consonants would come out wrong, so they stay silent. */
+const standIn = (id: string) => id.startsWith('end_') ? null : id.startsWith('syl_') ? TEXT.get(id)! + 'א' : TEXT.get(id)!
+
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
 /** Speaks lines one after another and shows their text. One player is reused, so one tap allows sound on phones. */
@@ -12,11 +26,13 @@ export class Voice {
   private last: string[] = []
   private ctx: AudioContext | null = null
   constructor(private show: (text: string) => void) {
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.el.pause(); else if (this.stop) this.el.play().catch(() => {}) })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.el.pause(); synth?.pause() } else synth?.resume(); if (!document.hidden) { if (this.stop && this.el.src) this.el.play().catch(() => {}) } })
   }
+  /** Called inside the first tap: some phones allow the device voice only after that. */
+  unlock() { try { if (synth) { synth.getVoices(); synth.speak(new SpeechSynthesisUtterance('')) } } catch { /* captions remain */ } }
   /** Fetch all lines quietly, so nothing waits later. */
   async preload() {
-    const todo = LINES.map(l => l.id)
+    const todo = [...recorded]
     await Promise.all([0, 1, 2, 3].map(async () => {
       for (let id = todo.shift(); id; id = todo.shift()) try { const r = await fetch(url(id)); if (r.ok) this.files.set(id, URL.createObjectURL(await r.blob())) } catch { /* the direct address is used instead */ }
     }))
@@ -38,7 +54,7 @@ export class Voice {
     if (this.stop === end) this.stop = null
   }
   repeat() { if (this.last.length && !this.stop) void this.say(this.last) }
-  hush() { this.stop?.(); this.stop = null; this.el.pause() }
+  hush() { this.stop?.(); this.stop = null; this.el.pause(); synth?.cancel() }
 
   private one(id: string, text: string, o: SayOptions, first: boolean): Promise<void> {
     const parts = text.length > 60 ? text.split(/(?<=[.!?])\s+/) : [text], total = parts.join('').length
@@ -52,15 +68,17 @@ export class Voice {
     progress(0)
     return new Promise(done => {
       const el = this.el, quiet = 900 + text.length * 75
-      let spent = 0, before = performance.now(), silent = false
+      let spent = 0, before = performance.now(), silent = false, speech: SpeechSynthesisUtterance | null = null, over = false
       const finish = () => {
+        if (over) return
+        over = true; if (speech) speech.onend = speech.onerror = null
         clearInterval(timer); el.onended = el.onerror = null; o.signal?.removeEventListener('abort', cut)
         if (this.stop === cut) this.stop = outer
         if (!marked && !o.signal?.aborted) { marked = true; o.at![1]() }
         done()
       }
       const outer = this.stop
-      const cut = () => { outer?.(); el.pause(); finish(); if (this.stop === outer) this.stop = null }
+      const cut = () => { outer?.(); el.pause(); synth?.cancel(); finish(); if (this.stop === outer) this.stop = null }
       this.stop = cut
       el.onended = finish
       el.onerror = () => { silent = true; spent = 0 }
@@ -68,11 +86,17 @@ export class Voice {
         const now = performance.now(), d = el.duration
         if (!document.hidden) spent += Math.min(1500, now - before)
         before = now
-        if (silent) { progress(Math.min(1, spent / quiet)); if (spent > quiet) finish() }
+        if (silent) { progress(Math.min(1, spent / quiet)); if (spent > (speech ? quiet * 2.5 + 2500 : quiet)) finish() }
         else { if (d) progress(el.currentTime / d); if (spent > (d ? d * 1000 : 6000) + 4000) finish() } // never leave her stuck
       }, 60)
       o.signal?.addEventListener('abort', cut)
-      el.src = this.files.get(id) ?? url(id)
+      const file = fileFor(id)
+      if (!file) {
+        silent = true; el.pause(); const v = hebrew(), words = standIn(id)
+        if (v && words) { speech = new SpeechSynthesisUtterance(words); speech.voice = v; speech.lang = v.lang; speech.rate = 0.85; speech.onend = finish; speech.onerror = () => { speech = null }; synth!.speak(speech) }
+        return
+      }
+      el.src = this.files.get(file) ?? url(file)
       el.play().catch(e => { if (e?.name !== 'AbortError') { silent = true; spent = 0 } })
     })
   }

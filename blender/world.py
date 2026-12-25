@@ -1,43 +1,24 @@
 """Toy Jerusalem. x = east, y = north. Every object is named <place>__<part>; the game brings colour back per place."""
 import sys, os, math, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
-random.seed(7); reset(); GROUPS = {}
-def add(place, *objs): GROUPS.setdefault(place, []).extend(objs)
-def P(place, dx=0, dy=0):
-    """primitives offset to a place"""
-    class K: pass
-    k = K(); sh = lambda l: (l[0]+dx, l[1]+dy, l[2])
-    k.box = lambda c, l, s, rot=(0, 0, 0), bevel=.05: add(place, box(c, sh(l), s, rot, bevel))
-    k.cyl = lambda c, l, r, h, r2=None, rot=(0, 0, 0), n=16, bevel=0: add(place, cyl(c, sh(l), r, h, r2, rot, n, bevel))
-    k.ball = lambda c, l, r, scale=(1, 1, 1), rot=(0, 0, 0), n=14: add(place, ball(c, sh(l), r, scale, rot, n))
-    k.torus = lambda c, l, r, t, rot=(0, 0, 0), n=20: add(place, torus(c, sh(l), r, t, rot, n))
-    return k
-def cypress(k, x, y, h=3): k.cyl('dark', (x, y, .25), .1, .5, n=8); k.cyl('cypress', (x, y, .4+h*.18), .22, h*.36, .46, n=10); k.cyl('cypress', (x, y, .4+h*.68), .46, h*.64, .03, n=10)
-def olive(k, x, y, s=1): k.cyl('wood', (x, y, .5*s), .16*s, s, .1*s, n=8); [k.ball('olive', (x+a*s, y+b*s, c*s), r*s, n=10) for a, b, c, r in ((0, 0, 1.55, .62), (.48, .1, 1.25, .45), (-.45, -.1, 1.3, .48))]
-def flowers(k, x, y, colors, n=7, spread=.7):
-    for i in range(n): a, r = random.random()*6.28, spread*random.random()**.5; c = colors[i % len(colors)]; X, Y = x+r*math.cos(a), y+r*math.sin(a); k.cyl('leaf', (X, Y, .14), .025, .28, n=5); k.ball(c, (X, Y, .32), .1, n=8)
-def arch(k, c, x, y, z0, w, h, d=.12, rot=0):
-    """dark arched opening on a south-facing wall"""
-    k.box(c, (x, y, z0+(h-w/2)/2), (w, d, h-w/2), bevel=0); k.cyl(c, (x, y, z0+h-w/2), w/2, d, rot=(90, 0, 0), n=20)
-def crenel(k, x0, x1, y, z, d=.5, step=.9):
-    n = max(1, round((x1-x0)/step)); w = (x1-x0)/n
-    for i in range(n): k.box('stone2', (x0+w*(i+.5), y, z+.22), (w*.56, d, .44), bevel=.04)
-def house(k, x, y, w, d, h, c='stone', dome=False, shutters='turq', door='blue'):
-    k.box(c, (x, y, h/2), (w, d, h), bevel=.08); k.box('stone3', (x, y, h+.06), (w+.16, d+.16, .18), bevel=.04)
-    f = y-d/2; arch(k, door, x-w*.24, f, 0, .72, 1.35, .1)
-    for wx in ([w*.22] if w < 3.2 else [w*.08, w*.34]):
-        arch(k, 'navy', x+wx, f, h*.45, .5, .85, .08)
-        for s in (-1, 1): k.box(shutters, (x+wx+s*.36, f-.03, h*.45+.34), (.2, .07, .66), bevel=.02)
-    if dome: k.ball('white', (x, y, h+.1), min(w, d)*.36, (1, 1, .8), n=20)
-
+from parts import *
+random.seed(7); reset()
 # ---- ground
 g = P('ground')
-g.cyl('grass', (0, 3, -.5), 34, 1, n=64); g.cyl('path', (0, 0, .02), 3.1, .06, n=40); g.torus('stone2', (0, 0, .03), 3.1, .09, n=40)
+# one long lawn with round ends: the city in the north, the gardens in the south
+rim = [(34*math.cos(math.radians(d)), 3+34*math.sin(math.radians(d))) for d in range(0, 181, 5)]+[(34*math.cos(math.radians(d)), -64+34*math.sin(math.radians(d))) for d in range(180, 361, 5)]
+N = len(rim); me = bpy.data.meshes.new('lawn'); me.from_pydata([(x, y, 0) for x, y in rim]+[(x, y, -1) for x, y in rim], [], [list(range(N))]+[[(i+1) % N, i, N+i, N+(i+1) % N] for i in range(N)])
+lawn = bpy.data.objects.new('lawn', me); bpy.context.scene.collection.objects.link(lawn); lawn.data.materials.append(mat('grass')); add('ground', lawn)
+g.cyl('path', (0, 0, .02), 3.1, .06, n=40); g.torus('stone2', (0, 0, .03), 3.1, .09, n=40)
 SPOTS = {'bet': (-9, -8.6), 'alef': (12, -9.4), 'lamed': (3.5, 6.6), 'chet': (-8, 8.2), 'he': (15.5, .8)}
 def road(a, b, w=1.5):
     dx, dy = b[0]-a[0], b[1]-a[1]; L = math.hypot(dx, dy); g.box('path', ((a[0]+b[0])/2, (a[1]+b[1])/2, .025), (L, w, .05), (0, 0, math.degrees(math.atan2(dy, dx))), 0)
 for p in SPOTS.values(): road((0, 0), p); g.cyl('path', (*p, .03), 1.7, .06, n=28)
-road((0, 0), (12.5, 11.5)); road((-15.5, -.5), (0, 0))
+road((0, 0), (12.5, 11.5)); road((-15.5, -.5), (0, 0)); road((-14.3, 8.7), (-8, 8.2)); g.cyl('path', (-14.3, 8.9, .03), 1.7, .06, n=28); g.cyl('path', (-16.4, -2.6, .03), 1.7, .06, n=28)
+# southern gardens: one street down each side, one across every row
+road((0, 0), (0, -13.6)); road((-5.7, -13), (5.7, -13))
+for x in (-5, 5): road((x, -13), (x, -73.7))
+for y in (-26, -42, -58): road((-20, y), (20, y)); [g.cyl('path', (x, y, .03), 1.7, .06, n=28) for x in range(-20, 21, 10)]
+road((-5.7, -73), (5.7, -73)); g.cyl('path', (0, -73, .03), 1.7, .06, n=28)
 # ---- Old City wall, along the north
 w = P('oldcity'); Y = 12
 def wall(x0, x1):
@@ -122,10 +103,7 @@ side_house(-3.4, 3.2, 'stone', 'turq', 'blue'); side_house(0, 4, 'stone3', 'blue
 h.cyl('stone2', (-3.2, 2.9, .4), .62, .8, n=20, bevel=.05); h.cyl('water', (-3.2, 2.9, .81), .5, .02, n=20); h.cyl('wood', (-3.2, 2.9, 1.5), .05, 1.5, n=6)
 olive(h, -3.4, -3.7, 1.2)
 for y in (-1.7, 1.7): h.cyl('white', (-1.9, y, 2.75), .012, 2.4, rot=(0, 90, 0), n=5)
-# ---- green edges
-for i in range(26):
-    an = math.radians(200+i*140/25); R = 26+2.5*random.random(); x, y = R*math.cos(an), 3+R*math.sin(an)
-    (cypress(g, x, y, 2.6+random.random()*1.6) if i % 3 else olive(g, x, y, 1.5))
+# ---- trees and flowers (the outer ring of trees is in south.py)
 for x, y in ((-4.6, -4.2), (4.4, -4.6), (-12, 4.6), (9.4, 4.2)): olive(g, x, y, 1.15)
 for x, y in ((-3.6, 3), (3.8, -2.6), (10, -2.2), (-10, -3.4), (13, 6)): flowers(g, x, y, ['pink', 'white', 'yellow'], 8, .8)
 

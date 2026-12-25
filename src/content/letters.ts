@@ -33,9 +33,9 @@ export const LETTERS: Letter[] = [
   L('פ', 'פֵּא', 'טַחֲנַת הָרוּחַ', '', '', 'ף'),
   L('ו', 'וָו', 'גַּן הַוְּרָדִים', 'ב', 'זי'),
   L('צ', 'צָדִי', 'עֵין יָעֵל', '', 'ע', 'ץ'),
-  L('ז', 'זַיִן', '', '', 'ו'),
-  L('ט', 'טֵית', '', 'ת', 'מ'),
-  L('ס', 'סָמֶךְ', '', 'ש', 'מ'),
+  L('ז', 'זַיִן', 'עֵמֶק הַצְּבָאִים', '', 'ו'),
+  L('ט', 'טֵית', 'בֵּית טִיכוֹ', 'ת', 'מ'),
+  L('ס', 'סָמֶךְ', 'כִּכַּר סַפְרָא', 'ש', 'מ'),
 ]
 
 const RAFE = '\u05BF'
@@ -47,7 +47,7 @@ export function unlockedUnits(taught: string[]): Set<string> {
     if (t === 'כ') { s.add('כ' + RAFE); s.add('ך') }
     if (t === 'פ') { s.add('פ' + RAFE); s.add('ף') }
     const f = LETTERS.find(l => l.id === t)?.final
-    if (f) s.add(f)
+    if (f && f !== 'ץ') s.add(f) // ץ has its own lesson, last of all
   }
   // Soft bet follows once a girl has moved well past the opening letters.
   if (taught.includes('ב') && taught.includes('י')) s.add('ב' + RAFE)

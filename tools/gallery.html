@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Development only: every object in one picture. ?from=0&n=30, or ?letters
+import * as THREE from 'three'
+import { makeThing } from '/src/world/things.ts'
+import { MORE } from '/src/world/things-more.ts'
+const q = new URLSearchParams(location.search), ids = Object.keys(MORE).slice(+q.get('from'), +q.get('from') + 32), W = 1160, H = 780, cols = 8
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = .92
+const s = new THREE.Scene(); s.background = new THREE.Color('#f4f0fa'); s.add(new THREE.HemisphereLight('#d6e6ff', '#e6d0ac', 1.8)); const l = new THREE.DirectionalLight('#ffecd0', 3.7); l.position.set(-19, 21, 17); s.add(l)
+const cam = new THREE.OrthographicCamera(-10.6, 10.6, 7.1, -7.1, .1, 100); cam.position.z = 30
+ids.forEach((id, i) => { const o = makeThing(id); o.position.set((i % cols - 3.5) * 2.62, 5.3 - Math.floor(i / cols) * 3.5, 0); o.rotation.set(.08, -.28, 0); s.add(o) })
+r.render(s, cam); document.title = ids.join(' ')
+</script>

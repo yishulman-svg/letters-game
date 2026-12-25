@@ -116,7 +116,7 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
 }
 
 /** Painted sky with slow clouds, and hazy Judean hills behind the city. */
-export function makeSky(): { object: THREE.Group; time: { value: number } } {
+export function makeSky(): { object: THREE.Group; dome: THREE.Object3D; time: { value: number } } {
   const time = { value: 0 }
   const g = new THREE.Group()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(120, 48, 24), new THREE.ShaderMaterial({
@@ -139,21 +139,22 @@ export function makeSky(): { object: THREE.Group; time: { value: number } } {
   dome.renderOrder = -1
   g.add(dome)
   const tones = ['#b9c9a4', '#c3c6c4', '#cfcadb']
+  // The hills stand around the whole long park, not only around the square.
   tones.forEach((t, ring) => {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + ring * 0.33, r = 58 + ring * 17
       const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({ color: t, fog: false, toneMapped: false }))
-      hill.position.set(Math.cos(a) * r, -3, Math.sin(a) * r)
+      hill.position.set(Math.cos(a) * r, -3, Math.sin(a) * r + (Math.sin(a) > 0.1 ? 62 : Math.abs(Math.sin(a)) <= 0.1 ? 31 : 0))
       hill.scale.set(24 + 5 * Math.sin(i * 2.3), 6 + ring * 3.4 + 2 * Math.sin(i * 1.7 + ring), 12)
-      hill.lookAt(0, -3, 0)
+      hill.lookAt(0, -3, Math.sin(a) > 0.1 ? 62 : Math.abs(Math.sin(a)) <= 0.1 ? 31 : 0)
       g.add(hill)
     }
   })
-  return { object: g, time }
+  return { object: g, dome, time }
 }
 
 /** Real leaves over the simple foliage shapes of a finished model. */
-export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { value: number }): THREE.InstancedMesh[] {
+export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { value: number }, most = 16000): THREE.InstancedMesh[] {
   const leaf = new THREE.BufferGeometry()
   leaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.05, 0.075, 0.02, 0, 0.2, 0, -0.05, 0.075, 0.02], 3))
   leaf.setIndex([0, 1, 2, 0, 2, 3]); leaf.computeVertexNormals()
@@ -167,7 +168,7 @@ export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { va
     const pos = geo.toNonIndexed().getAttribute('position'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
     let area = 0
     for (let i = 0; i < pos.count; i += 3) area += b.fromBufferAttribute(pos, i + 1).sub(a.fromBufferAttribute(pos, i)).cross(c.fromBufferAttribute(pos, i + 2).sub(a)).length() / 2
-    const count = Math.min(16000, Math.round(area * perUnitArea))
+    const count = Math.min(most, Math.round(area * perUnitArea))
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 })
     mat.onBeforeCompile = s => {
       s.uniforms.uT = time; s.uniforms.uPools = pools; s.uniforms.uHer = herAt
@@ -193,14 +194,14 @@ export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { va
       mesh.setColorAt(i, col)
     }
     mesh.geometry.setAttribute('aN', new THREE.InstancedBufferAttribute(normals, 3))
-    mesh.receiveShadow = true
+    mesh.receiveShadow = true; mesh.computeBoundingSphere()
     out.push(mesh)
   }
   return out
 }
 
-/** Swaying grass blades over open ground. `free` says whether a point is meadow. */
-export function makeGrass(count: number, free: (x: number, z: number) => boolean, time: { value: number }): THREE.InstancedMesh {
+/** Swaying grass blades over one strip of open ground. `free` says whether a point is meadow. */
+export function makeGrass(count: number, free: (x: number, z: number) => boolean, time: { value: number }, [z0, z1]: [number, number]): THREE.InstancedMesh {
   const blade = new THREE.BufferGeometry()
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.035, 0, 0, 0.035, 0, 0, 0.022, 0.16, 0.01, -0.022, 0.16, 0.01, 0, 0.34, 0.05], 3))
   blade.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4])
@@ -219,8 +220,8 @@ export function makeGrass(count: number, free: (x: number, z: number) => boolean
   const m = new THREE.Object3D(), c = new THREE.Color()
   let n = 0
   for (let tries = 0; n < count && tries < count * 6; tries++) {
-    const a = Math.random() * 6.283, r = 25 * Math.sqrt(Math.random()), x = Math.cos(a) * r, z = Math.sin(a) * r - 1
-    if (!free(x, z)) continue
+    const x = (Math.random() - 0.5) * 51, z = z0 + Math.random() * (z1 - z0)
+    if ((z < 0 && Math.hypot(x, z + 1) > 25) || (z > 66 && Math.hypot(x, z - 66) > 25) || !free(x, z)) continue
     m.position.set(x, 0, z); m.rotation.set(0, Math.random() * 6.283, 0); m.scale.setScalar(0.55 + Math.random() * 0.8); m.updateMatrix()
     mesh.setMatrixAt(n, m.matrix)
     mesh.setColorAt(n++, c.setHSL(0.25 + Math.random() * 0.06, 0.45 + Math.random() * 0.15, 0.42 + Math.random() * 0.12))

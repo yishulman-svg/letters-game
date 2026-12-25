@@ -3,6 +3,8 @@ import { smooth, STROKES, Tracer, type Pt } from '../activities/strokes'
 const ICON: Record<string, string> = {
   play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>',
   ear: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  map: '<path d="M9 5L4 7.2v12L9 17l6 2.2 5-2.2V5l-5 2.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 5v12M15 7.2v12" stroke="currentColor" stroke-width="2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor"/><path d="M8 11V8.5a4 4 0 0 1 8 0V11" fill="none" stroke="currentColor" stroke-width="2.2"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   trace: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -15,21 +17,25 @@ const STEPS: [Step, string][] = [['story', 'סיפור'], ['trace', 'כתיבה'
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
+export interface Stop { id: string; tint: string; state: 'done' | 'next' | 'open' | 'closed' }
+
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
   private note = document.querySelector<HTMLElement>('#note')!
   private bar = el('div', 'bar', this.root)
   private ear = button('round', 'לשמוע שוב', svg('ear'), this.bar)
   private steps = el('div', 'steps', this.bar)
+  private map = button('round', 'לבחור אות', svg('map'), this.bar)
   private close = button('round', 'לצאת לטייל', svg('close'), this.bar)
   private card = el('section', 'card', this.root)
   private again = button('again', 'לשחק באות', '', this.root)
   onAgain = () => {}
   onExit = () => {}
   onRepeat = () => {}
+  onMap = () => {}
   constructor() {
     this.bar.hidden = this.card.hidden = this.again.hidden = true
-    this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain()
+    this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap()
     for (const [, name] of STEPS) { const d = el('span', 'step', this.steps); d.title = name }
   }
   say(text: string) { this.note.textContent = text }
@@ -43,12 +49,26 @@ export class Screen {
   }
   activity(step: Step | null) {
     const at = STEPS.findIndex(s => s[0] === step)
-    this.steps.hidden = this.close.hidden = !step
+    this.steps.hidden = this.close.hidden = !step; this.map.hidden = !!step
     ;[...this.steps.children].forEach((d, i) => { d.innerHTML = svg(STEPS[i][0]); d.className = 'step' + (i < at ? ' past' : i === at ? ' now' : '') })
     if (!step) this.clear()
   }
+  /** All letters in class order. Closed ones open later. */
+  letters(stops: Stop[], pick: (id: string) => void) {
+    const card = this.open('map'), grid = el('div', 'stops', card)
+    this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור')
+    for (const s of stops) {
+      const b = button(`stop ${s.state}`, `האות ${s.id}`, s.state === 'closed' ? svg('lock') : s.id, grid)
+      b.style.setProperty('--c', s.tint); b.disabled = s.state === 'closed'; b.onclick = () => pick(s.id)
+    }
+  }
+  /** A soft curtain while she is carried to a far place. */
+  async curtain(change: () => void) {
+    const v = el('div', 'veil', this.root); void v.offsetWidth; v.classList.add('on')
+    await new Promise(r => setTimeout(r, 380)); change(); await new Promise(r => setTimeout(r, 260)); v.classList.remove('on'); setTimeout(() => v.remove(), 420)
+  }
   offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>` } }
-  clear() { this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
+  clear() { this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
   private open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. */

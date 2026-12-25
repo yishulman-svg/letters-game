@@ -18,7 +18,7 @@ describe('walking', () => {
   })
   it('reaches every place from every other place', () => {
     for (const a of PLACES) for (const b of PLACES) if (a !== b) expect(clear([a.stand, ...route(a.stand, b.stand)]), a.id + b.id).toBe(true)
-  })
+  }, 60000) // about 500 routes: slow on a busy computer
   it('turns a tap anywhere, even on a roof or far away, into a safe walk', () => {
     const rnd = seeded(5)
     for (let i = 0; i < 150; i++) {

@@ -8,7 +8,8 @@ import type { Progress } from '../learning/store'
 import type { Screen } from '../ui/screen'
 import type { Place, Point } from '../world/map'
 import { makeLetter, makeThing } from '../world/things'
-import { huntRound, KEYS, pieceSound, sylText, textOf, wordsToBuild, wordTiles } from './plan'
+import { FINALS, huntRound, KEYS, pieceSound, soundOf, sylText, textOf, wordsToBuild, wordTiles } from './plan'
+import { SCENES, WORD_PEOPLE, WORD_THINGS } from './stories'
 
 export interface Actor { object: THREE.Object3D; act(name: string): void; update(dt: number): void }
 export interface World {
@@ -30,7 +31,7 @@ const praise = () => `yes_${1 + Math.floor(Math.random() * 4)}`
 /** One letter place: story, writing, sound hunt, reading. Ends quietly if she leaves. */
 export async function playPlace(l: Lesson): Promise<boolean> {
   const { place, world, voice, screen, progress, signal } = l
-  const id = place.id, key = KEYS[id], syl = `syl_${key}`, today = dayKey(new Date()), [sx, sz] = place.stand
+  const id = place.id, key = KEYS[id], syl = soundOf(id), isEnd = id === 'ץ', today = dayKey(new Date()), [sx, sz] = place.stand
   const known = [...new Set([...progress.done, id])], solid = LETTERS.map(x => x.id).filter(x => progress.items[x] && isMastered(progress.items[x]))
   const props: THREE.Object3D[] = [], ticks: ((dt: number, t: number) => void)[] = []
   const add = (o: THREE.Object3D, to: THREE.Object3D = world.scene) => { props.push(o); to.add(o); return o }
@@ -81,9 +82,12 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     } else if (id === 'ח') {
       const a = await person('chana', 1.65, 0.2), b = await person('chanan', -1.7, 0.2), c = thing('cards', 0.5, 0.75, 1.2, 1.1)
       a.object.rotation.y = -0.4; b.object.rotation.y = 0.4; setTimeout(() => { if (!signal.aborted) a.act('pick') }, 2600); change = () => { a.act('cheer'); b.act('cheer'); void morph(c) }
-    } else {
+    } else if (id === 'ה') {
       const a = await person('hadassa', 1.65, 0.2, 2), b = await person('neighbour', -1.7, 0.1, -2), c = thing('basket', 0.5, 0.75, 0.75, 1), d = thing('basket', 0.42, -0.85, 0.65, 0.9)
       change = () => { b.act('cheer'); a.act('cheer'); d.visible = true; void morph(c) }
+    } else {
+      const turn = await SCENES[id]({ person, thing, every, move }); check()
+      change = () => { turn.also?.(); void morph(turn.into) }
     }
     world.pose('idle')
     await say([`story_${key}`], [turn, change]); await wait(300); world.pose('cheer'); await say([syl, `name_${key}`]); await wait(400)
@@ -94,6 +98,12 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     for (const guided of [true, false]) {
       await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
       await say([syl])
+    }
+    const last = FINALS[id]
+    if (last) { // the shape it takes at the end of a word
+      void voice.say(['say_final', last.name], { signal })
+      await screen.trace(last.shape, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
+      await say([last.name])
     }
     screen.clear(); world.pose('cheer'); await say([praise()])
   }
@@ -125,10 +135,10 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     }
     canvas.addEventListener('pointerdown', press); signal.addEventListener('abort', () => { canvas.removeEventListener('pointerdown', press); tap?.(items[0]) }, { once: true })
     const next = () => new Promise<typeof items[0]>(r => { tap = r })
-    let clean = true, left = 3
+    const ask = [isEnd ? 'say_hunt_end' : 'say_hunt', syl]; let clean = true, left = 3
     // First every thing says its name; an early tap is welcome and simply cuts this short.
     let first: typeof items[0] | null = null, picked = next().then(x => { first = x; voice.hush(); return x })
-    void voice.say(['say_hunt', syl], { signal }).then(async () => { for (const x of items) { if (first || signal.aborted) return; x.hop = 1; await voice.say([`obj_${x.id}`], { signal }) } if (!first && !signal.aborted) await voice.say(['say_hunt', syl], { signal }) })
+    void voice.say(ask, { signal }).then(async () => { for (const x of items) { if (first || signal.aborted) return; x.hop = 1; await voice.say([`obj_${x.id}`], { signal }) } if (!first && !signal.aborted) await voice.say(ask, { signal }) })
     while (left) {
       const x = await picked; check()
       if (x.letter === id) {
@@ -136,7 +146,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
         picked = left ? next() : picked; const said = voice.say([`obj_${x.id}`, syl], { signal }); if (!left) { await said; check() }
       } else {
         clean = false; x.shake = 1; voice.hush(); const gone = x
-        picked = next(); void voice.say([`obj_${x.id}`, 'say_chose', `syl_${KEYS[x.letter]}`, 'say_looking', syl], { signal }); setTimeout(() => { gone.gone = true }, 1500)
+        picked = next(); void voice.say(isEnd ? [`obj_${x.id}`, 'say_looking', syl] : [`obj_${x.id}`, 'say_chose', soundOf(x.letter), 'say_looking', syl], { signal }); setTimeout(() => { gone.gone = true }, 1500)
       }
     }
     canvas.removeEventListener('pointerdown', press); learn(id, clean); world.pose('cheer'); await say([praise()]); group.removeFromParent()
@@ -144,9 +154,11 @@ export async function playPlace(l: Lesson): Promise<boolean> {
 
   async function read() {
     screen.activity('build'); world.pose('idle')
+    if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
     const letters = pickChoices({ target: id, known, count: 3, kind: 'sound', solid })
     void voice.say(['say_looking', syl], { signal })
-    await screen.syllable(letters, id, sylText(id), signal, { right: () => { voice.chime(2); void voice.say([syl], { signal }) }, wrong: x => void voice.say(['say_chose', `syl_${KEYS[x]}`, 'say_looking', syl], { signal }) }); check()
+    await screen.syllable(letters, id, sylText(id), signal, { right: () => { voice.chime(2); void voice.say([syl], { signal }) }, wrong: x => void voice.say(['say_chose', soundOf(x), 'say_looking', syl], { signal }) }); check()
+    }
     for (const w of wordsToBuild(progress.done, id, progress.items, today)) {
       const pieces = clusters(w.text), line = `word_${w.id}`; let clean = true
       void voice.say(['say_build', line], { signal })
@@ -164,7 +176,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   /** The word she read comes to life beside her. */
   async function alive(word: string, text: string) {
     screen.word(text); world.pose('cheer'); voice.chime(5)
-    const who: Record<string, string> = { ach: 'chanan', ba: 'chanan', baa: 'chana' }, what: Record<string, string> = { aba: 'heart', lach: 'drop', chala: 'chala' }
+    const who = WORD_PEOPLE, what = WORD_THINGS
     if (who[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const a = await person(who[word], 1.75, 0.3, 2.4); a.object.userData.guest = true; void wait(1900).then(() => a.act('cheer'), () => {}) }
     else if (what[word]) { props.filter(p => p.userData.guest).forEach(p => p.removeFromParent()); const o = thing(what[word], 0.01, 1.3, 1.6, 0.6); o.userData.guest = true; every((_, t) => { o.rotation.y = Math.sin(t) * 0.5; o.position.y = 1.6 + Math.sin(t * 2) * 0.08 }); await move(700, k => o.scale.setScalar(Math.max(0.01, bounce(k) * 0.7))) }
     check()

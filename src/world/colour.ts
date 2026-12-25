@@ -31,7 +31,7 @@ float fh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return frac
 float fn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(fh(i),fh(i+vec2(1,0)),f.x),mix(fh(i+vec2(0,1)),fh(i+vec2(1,1)),f.x),f.y); }
 vec3 faded(vec3 c, vec3 p){
   float edge=(fn(p.xz*1.1+p.y*.6)-.5)*1.7+(fn(p.xz*4.+p.y*2.)-.5)*.5, k=0., rim=0.;
-  for(int i=0;i<${pools.value.length};i++){ float r=uPools[i].z; if(r<=0.) continue; float d=distance(p.xz,uPools[i].xy)+edge-r;
+  for(int i=0;i<${pools.value.length};i++){ float r=uPools[i].z; if(r<=0.) continue; if(k>=1.) break; float d=distance(p.xz,uPools[i].xy)+edge-r;
     k=max(k,1.-smoothstep(-.35,.15,d)); rim=max(rim,smoothstep(-1.1,-.25,d)*(1.-smoothstep(-.25,.1,d))); }
   float l=dot(c,vec3(.3,.59,.11)); vec3 paper=mix(vec3(.36,.35,.43),vec3(.83,.81,.84),smoothstep(0.,.62,l));
   return mix(paper,c*(1.-.16*rim),k);

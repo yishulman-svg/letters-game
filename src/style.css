@@ -35,6 +35,12 @@ h1.gone { opacity: 0 }
 .card.word { inset: 84px 0 auto; margin: 0 auto; width: max-content; padding: 4px 38px } .card.word strong { font-size: clamp(58px, 14vmin, 104px); line-height: 1.4; color: var(--tint) }
 .again { position: absolute; left: 0; right: 0; bottom: max(100px, calc(84px + env(safe-area-inset-bottom))); margin: auto; width: max-content; display: flex; align-items: center; gap: 10px; background: #7c4dff; color: #fff !important; border-radius: 99px; padding: 6px 26px 6px 18px; font-size: 38px !important; box-shadow: 0 0 0 5px #fffdf7, 0 8px 20px #2b214055 }
 #ui .again svg { width: 34px; height: 34px; transform: scaleX(-1) }
+.card.map { width: min(95vw, 760px); height: max-content; max-height: calc(100dvh - 170px); padding: clamp(12px, 3vmin, 26px) }
+.stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(48px, 11.5vmin, 84px), 1fr)); gap: clamp(7px, 1.8vmin, 14px); width: 100% }
+.stop { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; padding: 0; font-size: clamp(27px, 6.6vmin, 48px) !important; font-weight: 700 !important; line-height: 1; background: #fff; color: #6d6284 !important; box-shadow: inset 0 0 0 4px #ddd3ea }
+.stop.done { background: var(--c); color: #fff !important; box-shadow: none } .stop.next { color: var(--c) !important; box-shadow: inset 0 0 0 5px var(--c); animation: breathe 1.6s ease-in-out infinite }
+.stop.closed { background: #f1ecf8; box-shadow: none; color: #a99dbf !important; cursor: default } #ui .stop svg { width: 46%; height: 46% }
+.veil { position: absolute; inset: 0; background: #fff6ea; opacity: 0; transition: opacity .35s; z-index: 5 } .veil.on { opacity: 1 }
 @keyframes breathe { 50% { transform: scale(1.07) } } @keyframes pop { 0% { transform: scale(.85) } 55% { transform: scale(1.09) } } @keyframes sway { 25% { transform: translateX(-9px) } 50% { transform: translateX(8px) } 75% { transform: translateX(-5px) } }
-@media (max-height: 480px) { .card.build { gap: 10px; padding: 8px } .slot, .tile { width: 66px; height: 74px; font-size: 44px !important } .card { inset: 70px 0 66px } .card.trace { width: calc(100dvh - 140px); height: calc(100dvh - 140px) } #note { font-size: 18px; padding: 4px 18px } }
+@media (max-height: 480px) { .card.map { max-height: calc(100dvh - 124px) } .stops { grid-template-columns: repeat(12, 1fr) } .stop { font-size: 26px !important } .card.build { gap: 10px; padding: 8px } .slot, .tile { width: 66px; height: 74px; font-size: 44px !important } .card { inset: 70px 0 66px } .card.trace { width: calc(100dvh - 140px); height: calc(100dvh - 140px) } #note { font-size: 18px; padding: 4px 18px } }
 @media (prefers-reduced-motion: reduce) { #ui *, .start { animation: none !important; transition: none !important } }

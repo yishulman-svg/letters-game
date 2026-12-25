@@ -28,7 +28,7 @@ describe('words', () => {
     for (const m of marks(w.text)) expect(A_MARKS.has(m)).toBe(true)
   })
   it.each(WORDS.map(w => [w.text, w] as const))('%s is readable once every letter is taught', (_t, w) => {
-    expect(wordsFor(LETTERS.map(l => l.id))).toContain(w)
+    expect(wordsFor([...LETTERS.map(l => l.id), 'ץ'])).toContain(w)
   })
   it('offers only readable words for the first five letters', () => {
     const five = ['ב', 'א', 'ל', 'ח', 'ה']
