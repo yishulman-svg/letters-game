@@ -67,7 +67,17 @@ const ROADS: [Point, Point][] = [
 const BARE = [[-26, -30, 26, -11.2], [8.4, 3.5, 15.6, 7.2], [16.8, -6.5, 22, 4.5], [0.6, -11.8, 6.4, -6.4], [-19, -3, -15, 1.2],
   [16.3, 20.6, 23.7, 23.4], [7.2, 19.4, 12.8, 24.8], [-3.6, 19.8, 3.6, 24.3], [-13.5, 20, -6.5, 23.6], [-13.7, 35.8, -6.3, 40.2], [-3.4, 34.8, 3.4, 40.2], [6.3, 36.2, 13.7, 40], [16.3, 36, 23.7, 40.1],
   [16.6, 53, 23.4, 56], [6.5, 51.9, 13.5, 56.2], [-1.6, 52, 3.4, 54.8], [-13, 52.2, -7, 55.5], [-23.7, 51.6, -16.3, 56.2], [-2.8, 68.6, 2.8, 70.4]]
-export const isMeadow = (x: number, z: number): boolean =>
-  Math.hypot(x, z) > 3.35 && Math.hypot(x - CORNER.centre[0], z - CORNER.centre[1]) > 3.1 && PADS.every(([a, b]) => Math.hypot(x - a, z - b) > 1.85) &&
-  BARE.every(([a, b, c, d]) => x < a || x > c || z < b || z > d) &&
-  ROADS.every(([[a, b], [c, d]]) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return Math.hypot(x - a - t * u, z - b - t * v) > 0.95 })
+// Asked for some 200,000 blades of grass while the game opens, so everything that can be is worked out once.
+const ROUND_BARE = [[0, 0, 3.35], [...CORNER.centre, 3.1], ...PADS.map(([a, b]) => [a, b, 1.85])].map(([a, b, r]) => [a, b, r * r]), WIDE = 0.95
+const WAYS = ROADS.map(([[a, b], [c, d]]) => ({ a, b, u: c - a, v: d - b, long: (c - a) ** 2 + (d - b) ** 2, x0: Math.min(a, c) - WIDE, x1: Math.max(a, c) + WIDE, z0: Math.min(b, d) - WIDE, z1: Math.max(b, d) + WIDE }))
+/** True where grass may grow: not on a road, a square or under a building. */
+export function isMeadow(x: number, z: number): boolean {
+  for (const [a, b, c, d] of BARE) if (x >= a && x <= c && z >= b && z <= d) return false
+  for (const [a, b, r2] of ROUND_BARE) if ((x - a) ** 2 + (z - b) ** 2 <= r2) return false
+  for (const w of WAYS) {
+    if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue
+    const t = Math.max(0, Math.min(1, ((x - w.a) * w.u + (z - w.b) * w.v) / w.long))
+    if ((x - w.a - t * w.u) ** 2 + (z - w.b - t * w.v) ** 2 <= WIDE * WIDE) return false
+  }
+  return true
+}

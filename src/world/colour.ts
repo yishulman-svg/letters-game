@@ -10,8 +10,10 @@ export function returnColour(done: string[], instantly = false): void {
   const all = PLACES.every(p => done.includes(p.id))
   PLACES.forEach((p, i) => { goal[i] = done.includes(p.id) ? (all ? ALL : FULL) : 0; if (instantly) pools.value[i].z = goal[i] })
 }
-export function growColour(dt: number): void {
+/** Says whether colour is still spreading. */
+export function growColour(dt: number): boolean {
   pools.value.forEach((p, i) => { p.z = Math.min(goal[i], p.z + dt * SPEED * (goal[i] > FULL ? 4 : 1)) })
+  return pools.value.some((p, i) => p.z < goal[i])
 }
 
 /** Where she is, so that leaves in front of her can melt away; w is how wide. */

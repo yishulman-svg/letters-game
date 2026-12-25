@@ -3,7 +3,8 @@ import '@fontsource/rubik/hebrew-700.css'
 import '@fontsource/gveret-levin/hebrew-400.css'
 import './style.css'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneBody } from 'three/addons/utils/SkeletonUtils.js'
 import type { Actor, World } from './activities/craft'
 import { markOf, playScript, playVowel } from './activities/extra'
 import { playPlace } from './activities/flow'
@@ -21,6 +22,7 @@ import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
 import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { Later, within } from './world/fetching'
+import { Quality } from './world/quality'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
 import { CORNER, isMeadow, KOTEL, leadTo, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
 import { makePin, makeSign } from './world/signs'
@@ -35,8 +37,6 @@ const turn = (from: number, to: number, k: number) => from + shortest(from, to) 
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  let ratio = Math.min(devicePixelRatio, 2)
-  renderer.setPixelRatio(ratio)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -64,6 +64,8 @@ async function start() {
   const gabi = makeGabi(), her = girl.scene
   gabi.object.position.set(1.5, 0, 0.5)
   scene.add(world.scene, her, gabi.object, lawns[0].mesh, ...leaves, ...signs)
+  /** Puts the wanted quality into effect, also on what has just arrived. */
+  let settle = () => {}
   // The southern gardens come a moment later, so the game opens quickly.
   // Everything is fetched before anything is added, so trying again never adds a thing twice.
   const south = new Later(async () => {
@@ -72,7 +74,7 @@ async function start() {
     for (const part of south.scene.children) paint(part, { roof: ['tet', 'tav'].includes(part.name) })
     parts.push(...south.scene.children); scene.add(south.scene)
     for (const [from, to] of [[6, 26], [26, 46], [46, 66], [66, 92]]) { const mesh = makeGrass(14000, isMeadow, sky.time, [from, to]); lawns.push({ to, mesh }); scene.add(mesh); await new Promise(r => setTimeout(r)) }
-    const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); scene.add(...green)
+    const green = growLeaves(south.scene, 45, sky.time, 7000); leaves.push(...green); scene.add(...green); settle()
   }), gardens = south.get()
   const corner = makeCorner(); parts.push(corner.object); scene.add(corner.object)
   const lights = chanukahLights(new Date()), chanukiah = lights ? makeChanukiah(lights) : null
@@ -105,6 +107,9 @@ async function start() {
   let sound: Settings = { volume: 1, spare: true }
   try { const s = JSON.parse(storage?.getItem(SOUND) ?? 'null'); if (typeof s?.volume === 'number' && s.volume >= 0 && s.volume <= 1) sound = { volume: s.volume, spare: s.spare !== false } } catch { /* a damaged setting is ignored */ }
   voice.settings(sound)
+  /** A calmer picture for a weak device, chosen by a parent. */
+  const LIGHT = 'letters-game-light'
+  let light = (() => { try { return storage?.getItem(LIGHT) === '1' } catch { return false } })(), setLight = (_: boolean) => {}
   /** the place she chose from the list: its lesson starts on arrival, also when it was played before */
   let wanted: Place | null = null
   /** counts journeys; while one is under way nothing else can be chosen */
@@ -167,13 +172,15 @@ async function start() {
   addEventListener('resize', resize); resize()
 
   // ---- lessons
-  const people = new Map<string, Promise<Actor>>()
-  const person = (name: string) => people.get(name) ?? people.set(name, within(30000, load(CAST[name]?.from ?? name)).then(g => {
-    const dress = CAST[name]?.wear ?? {}
-    g.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && dress[m.name]) m.color.set(dress[m.name]) })
-    paint(g.scene, { cloth: true, animated: true }); g.scene.traverse(o => { o.frustumCulled = false })
-    const m = new THREE.AnimationMixer(g.scene), clips = Object.fromEntries(g.animations.map(a => [a.name, m.clipAction(a)])); let now = ''
-    return { object: g.scene, act(n: string) { if (n === now) return; clips[now]?.fadeOut(0.2); clips[n].reset().fadeIn(now ? 0.2 : 0).play(); now = n }, update: (dt: number) => { m.update(dt) } }
+  const people = new Map<string, Promise<Actor>>(), bodies = new Map<string, Promise<GLTF>>()
+  /** Fifteen people share five bodies. Each has a skeleton, colours and movements of their own; the shape is in memory once. */
+  const body = (from: string) => bodies.get(from) ?? bodies.set(from, within(30000, load(from)).catch(e => { bodies.delete(from); throw e })).get(from)!
+  const person = (name: string) => people.get(name) ?? people.set(name, body(CAST[name]?.from ?? name).then(g => {
+    const dress = CAST[name]?.wear ?? {}, figure = cloneBody(g.scene)
+    paint(figure, { cloth: true, animated: true })
+    figure.traverse(o => { o.frustumCulled = false; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && dress[m.name]) m.color.set(dress[m.name]) })
+    const m = new THREE.AnimationMixer(figure), clips = Object.fromEntries(g.animations.map(a => [a.name, m.clipAction(a)])); let now = ''
+    return { object: figure, act(n: string) { if (n === now) return; clips[now]?.fadeOut(0.2); clips[n].reset().fadeIn(now ? 0.2 : 0).play(); now = n }, update: (dt: number) => { m.update(dt) } }
   }).catch(e => { people.delete(name); throw e })).get(name)!
   const stage: World = {
     scene, camera, ticks: new Set(), load: person,
@@ -184,7 +191,7 @@ async function start() {
   // During a lesson or a journey it waits; the next step afterwards takes it in.
   let news = false
   addEventListener('storage', e => { if (e.key !== null && e.newValue !== null && isProgressKey(e.key)) news = true })
-  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length) } }
+  const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(done); corner.show(done.length); wake() } }
   /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
     const mine = lesson = new AbortController()
@@ -236,8 +243,9 @@ async function start() {
     await voice.say(['yes_1']); if (!lesson && !choosing && !path.length) openMap('games', false)
   }
   const openParents = () => {
-    voice.hush(); parentPage(screen.page('grown'), progress, sound, kept, {
+    voice.hush(); parentPage(screen.page('grown'), progress, sound, light, kept, {
       change: s => { sound = s; voice.settings(s); try { storage?.setItem(SOUND, JSON.stringify(s)) } catch { /* not kept */ } },
+      light: on => { light = on; setLight(on); try { storage?.setItem(LIGHT, on ? '1' : '0') } catch { /* not kept */ } },
       reset: () => { if (storage && !startOver(storage)) return false; location.reload(); return true },
     })
   }
@@ -309,8 +317,8 @@ async function start() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const SPEED = 3.3
   let shown = 0, gabiSpeed = 0
+  let growing = false, moving = false
   function step(dt: number, t: number) {
-    if (news && !lesson && !travelling) catchUp()
     // her
     let vx = 0, vz = 0
     for (const k of keys) { vx += ARROWS[k][0]; vz += ARROWS[k][1] }
@@ -374,7 +382,7 @@ async function start() {
     gabi.move(t, gabiSpeed, calm)
 
     // colour, signs, marker
-    growColour(dt)
+    growing = growColour(dt); moving = walking || gabiSpeed > 0.1 || travelling
     herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
     for (const f of [...stage.ticks]) f(dt, t)
@@ -402,7 +410,7 @@ async function start() {
     // the sky, the sun's shadows and the small leaves and grass follow her
     sky.dome.position.set(camera.position.x, 0, camera.position.z)
     const [ax, az] = view.top ? view.focus : [p.x, p.z], cx = Math.round(ax / 4) * 4, cz = Math.round(Math.max(0, az) / 4) * 4
-    if (sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx - 19, 21, cz + 17) }
+    if (sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx - 19, 21, cz + 17); renderer.shadowMap.needsUpdate = true }
     // Grass blades are too small to see from above; what is behind her is skipped by the camera itself.
     const south = Math.cos(view.shownYaw) < 0.75, reach = south ? 22 : 8
     lawns.forEach((l, i) => { l.mesh.visible = view.high < 0.6 && l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + reach })
@@ -411,24 +419,38 @@ async function start() {
 
   const timer = new THREE.Timer()
   timer.connect(document)
-  let shadowEvery = 2, frames = 0, since = performance.now()
+  /** Behind an open list or page nothing needs to move. Once everything has settled the picture stays, until something calls `wake`. */
+  const SETTLE = 3000
+  let restless = 0, asleep = false
+  const wake = () => { restless = performance.now() }
+  const still = (now: number) => { if (!choosing || lesson || travelling || growing || stage.ticks.size) restless = now; return now - restless > SETTLE }
+  addEventListener('resize', wake); document.addEventListener('visibilitychange', wake); canvas.addEventListener('webglcontextrestored', wake)
+  const quality = new Quality(light, () => settle()), dense = new Map<THREE.InstancedMesh, number>()
+  // Only the world is affected: letters, cards and the writing page stay sharp.
+  settle = () => {
+    const q = quality.now, ratio = q.ratio(innerWidth, innerHeight, devicePixelRatio)
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
+    for (const m of [...lawns.map(l => l.mesh), ...leaves]) { if (!dense.has(m)) dense.set(m, m.count); m.count = Math.ceil(dense.get(m)! * q.plants) }
+    if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null }
+    renderer.shadowMap.needsUpdate = true; wake()
+  }
+  settle(); addEventListener('resize', settle)
+  setLight = on => { quality.light = on; settle() }
+  let shadowAge = 0, last = 0, clock = 0
   renderer.setAnimationLoop(now => {
+    if (news && !lesson && !travelling) catchUp()
+    if (quality.skip(now - last)) return
     timer.update(now)
-    // Slower device: soften resolution first, then thin the grass.
-    if (++frames === 90) {
-      const ms = (now - since) / 90
-      if (ms > 28 && ms < 150 && document.visibilityState === 'visible') { // slower than that is a paused tab, not a slow device
-        if (ratio > 1) renderer.setPixelRatio(ratio = Math.max(1, ratio - 0.35))
-        else if (lawns[0].mesh.count > 4000) for (const m of [...lawns.map(l => l.mesh), ...leaves]) m.count = Math.floor(m.count / 2)
-        else shadowEvery = 6
-      }
-      frames = 0; since = now
-    }
-    const dt = Math.min(timer.getDelta(), 0.1), t = timer.getElapsed()
+    if (still(now)) { asleep = true; return }
+    if (asleep) { asleep = false; quality.forget() } else quality.frame(now - last, document.visibilityState === 'visible')
+    last = now
+    // A clock of its own: after a rest the clouds and the grass go on from where they stopped.
+    const dt = Math.min(timer.getDelta(), 0.1), t = clock += dt
     sky.time.value = calm ? 0 : t
     if (sails && !calm) sails.rotation.z = t * 0.35
     step(dt, t); mixer.update(dt)
-    renderer.shadowMap.needsUpdate = frames % shadowEvery === 0
+    // Shadows are a large part of the work. They follow closely while something walks or plays, and a little more slowly while she stands.
+    if (++shadowAge >= quality.now.shadowEvery[lesson || moving ? 0 : 1]) { renderer.shadowMap.needsUpdate = true; shadowAge = 0 }
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {

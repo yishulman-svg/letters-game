@@ -40,7 +40,20 @@ const OPEN: Uint8Array = (() => {
   }
   return seen
 })()
-function nearestNode(p: Point, visible: boolean): number {
+/** Steps between neighbouring points that were already checked (1 free, 2 closed). Walls never move. */
+const known = new Uint8Array(N * ROWS * 4)
+const stepClear = (i: number, j: number): boolean => { const k = i * 4 + (j === i - 1 ? 0 : j === i + 1 ? 1 : j < i ? 2 : 3); return (known[k] ||= lineClear(at(i), at(j)) ? 1 : 2) === 1 }
+/** Used again by every search instead of new ones; a search never waits in the middle. */
+const cost = new Float32Array(N * ROWS), prev = new Int32Array(N * ROWS), shut = new Uint8Array(N * ROWS)
+
+export function nearestNode(p: Point, visible: boolean): number {
+  // Almost always the grid point beside her is the answer; of two that are equally near, the first in the grid.
+  const col = Math.ceil((p[0] - MIN_X) / STEP - 0.5), row = Math.ceil((p[1] - MIN_Z) / STEP - 0.5), near = row * N + col
+  if (col >= 0 && col < N && row >= 0 && row < ROWS && OPEN[near] && (!visible || lineClear(p, at(near)))) return near
+  return searchNode(p, visible)
+}
+/** The same by looking at every point: beside walls and outside the park. */
+export function searchNode(p: Point, visible: boolean): number {
   let best = -1, bd = Infinity
   for (let i = 0; i < N * ROWS; i++) if (OPEN[i]) {
     const q = at(i), d = Math.hypot(q[0] - p[0], q[1] - p[1])
@@ -57,7 +70,7 @@ export function route(from: Point, to: Point): Point[] {
   const lead: Point[] = blocked(...from) ? [nearestFree(...from)] : []
   const start = lead[0] ?? from
   if (lineClear(start, goal, 0.03)) return [...lead, goal]
-  const s = nearestNode(start, true), cost = new Float32Array(N * ROWS).fill(Infinity), prev = new Int32Array(N * ROWS).fill(-1), shut = new Uint8Array(N * ROWS)
+  const s = nearestNode(start, true); cost.fill(Infinity); prev.fill(-1); shut.fill(0)
   const [gx, gz] = at(end), h = (i: number) => { const q = at(i); return Math.hypot(q[0] - gx, q[1] - gz) }
   const heap: [number, number][] = []
   const push = (e: [number, number]) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
@@ -71,7 +84,7 @@ export function route(from: Point, to: Point): Point[] {
     for (const j of [i - 1, i + 1, i - N, i + N]) {
       if (!OPEN[j] || shut[j]) continue
       const c = cost[i] + STEP
-      if (c < cost[j] && lineClear(at(i), at(j))) { cost[j] = c; prev[j] = i; push([c + h(j), j]) }
+      if (c < cost[j] && stepClear(i, j)) { cost[j] = c; prev[j] = i; push([c + h(j), j]) }
     }
   }
   const nodes: Point[] = [goal]

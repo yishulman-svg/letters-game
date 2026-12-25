@@ -24,7 +24,7 @@ export function summary(p: Progress) {
 }
 
 /** The page for parents: what she learned, what to practise, sound, and starting over. */
-export function parentPage(card: HTMLElement, p: Progress, settings: Settings, kept: boolean, on: { change(s: Settings): void; /** false: it could not be erased */ reset(): boolean }): void {
+export function parentPage(card: HTMLElement, p: Progress, settings: Settings, light: boolean, kept: boolean, on: { change(s: Settings): void; /** a calmer picture for a weak device */ light(on: boolean): void; /** false: it could not be erased */ reset(): boolean }): void {
   const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
   node('h2', 'להורים', page)
   if (!kept) node('p', 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.', page, 'warn')
@@ -47,6 +47,11 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, k
   const vol = node('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.1'; vol.value = String(settings.volume); row('עוצמה', vol)
   const spare = node('input'); spare.type = 'checkbox'; spare.checked = settings.spare; row('להשתמש בקול של המכשיר כשחסרה הקלטה', spare)
   vol.oninput = spare.onchange = () => on.change({ volume: Number(vol.value), spare: spare.checked })
+
+  const view = node('section', '', page); node('h3', 'תצוגה', view)
+  const easy = node('input'), easyLabel = node('label', '', view); easy.type = 'checkbox'; easy.checked = light; easyLabel.append(easy, document.createTextNode('מצב חיסכון: פחות עומס על המכשיר'))
+  node('p', 'מתאים למחשב או לטלפון חלש, או כשהמכשיר מתחמם. הכפר מצויר בפחות פרטים. האותיות ודף הכתיבה נשארים חדים.', view, 'small')
+  easy.onchange = () => on.light(easy.checked)
 
   const about = node('section', '', page); node('h3', 'על המשחק', about)
   node('p', 'ההתקדמות נשמרת רק במכשיר הזה. אין הרשמה, אין פרסומות ואין איסוף מידע.', about)

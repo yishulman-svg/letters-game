@@ -145,12 +145,16 @@ export class Screen {
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     const thick = letter[0] === 'k' ? 9 : 17, ink = thick - 1
     // What she draws is shown as it is. It turns into the neat letter only when a stroke is right.
-    let raf = 0, idle = performance.now(), told = false, finger = false, help = guided, drawn: Pt[] = [], parts: Pt[][] = [], gone: { lines: Pt[][]; at: number } | null = null, misses = 0, end = 0
+    let raf = 0, idle = performance.now(), told = false, finger = false, help = guided, drawn: Pt[] = [], parts: Pt[][] = [], gone: { lines: Pt[][]; at: number } | null = null, misses = 0, end = 0, changed = true
     const line = (pts: Pt[], w: number, col: string, dash: number[] = []) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); if (pts.length === 1) c.lineTo(pts[0][0] + 0.01, pts[0][1]); c.lineWidth = w; c.strokeStyle = col; c.setLineDash(dash); c.stroke() }
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
       const size = Math.round(cv.clientWidth * Math.min(devicePixelRatio, 2)), plain = t.strokes
-      if (size && cv.width !== size) cv.width = cv.height = size
+      if (size && cv.width !== size) { cv.width = cv.height = size; changed = true }
+      if (now - idle > 11000 && !told && !t.done) { told = true; onStuck() }
+      // A still page is not drawn again: only new ink, the moving light and a fading mistake need it.
+      if (!changed && !gone && !(help && !finger && !calm && !t.done)) return
+      changed = false
       c.setTransform(size / 112, 0, 0, size / 112, size * 6 / 112, size * 6 / 112); c.clearRect(-6, -6, 112, 112); c.lineCap = c.lineJoin = 'round'
       for (const s of plain) line(s, thick, '#e9e2f3')
       if (help) for (const s of plain) line(s, 1.1, '#b9adcf', [1.5, 4])
@@ -167,9 +171,8 @@ export class Screen {
           dot(from, thick * 0.38 * big, '#fff'); dot(from, thick * 0.28 * big, '#19b56b')
           if (plain.length > 1 && !t.reached) { c.fillStyle = '#fff'; c.font = `700 ${thick * 0.41}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(t.stroke + 1), from[0], from[1] + 0.5) }
         }
-        if (now - idle > 11000 && !told) { told = true; onStuck() }
       }
-      if (gone) { const k = 1 - (now - gone.at) / 900; if (k <= 0) gone = null; else { c.globalAlpha = k * 0.7; for (const p of gone.lines) line(p, ink * 0.62, '#b9adcf'); c.globalAlpha = 1 } }
+      if (gone) { const k = 1 - (now - gone.at) / 900; if (k <= 0) { gone = null; changed = true } else { c.globalAlpha = k * 0.7; for (const p of gone.lines) line(p, ink * 0.62, '#b9adcf'); c.globalAlpha = 1 } }
       if (drawn.length) line(drawn, ink * 0.62, tint)
     }
     const dot = (p: Pt, r: number, col: string) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = col; c.fill() }
@@ -178,10 +181,10 @@ export class Screen {
       const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done() }
       const at = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6] }
       const praise = () => { cv.classList.add('won'); onStroke(t.strokes.length); end = window.setTimeout(finish, 600) }
-      const go = (e: PointerEvent) => { for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }
+      const go = (e: PointerEvent) => { const all = e.getCoalescedEvents?.() ?? []; changed = true; for (const x of all.length ? all : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }
       const up = (cancel: boolean) => {
         if (!finger) return
-        finger = false; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []
+        finger = false; changed = true; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []
         if (r === 'part') parts.push(mine)
         else if (r === 'done') { parts = []; misses = 0; if (!t.done) onStroke(t.stroke) }
         else if (r === 'miss') { gone = { lines: t.reached ? [mine] : [...parts, mine], at: performance.now() }; if (!t.reached) parts = []; if (++misses % 2 === 0) onStuck(); if (misses > 2) help = true } // the arrows come back
@@ -190,6 +193,7 @@ export class Screen {
       cv.onpointerdown = e => { if (!e.isPrimary || cv.classList.contains('won')) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); finger = true; drawn = []; go(e) }
       cv.onpointermove = e => { if (finger && e.isPrimary) go(e) }
       cv.onpointerup = e => { if (e.isPrimary) up(false) }; cv.onpointercancel = e => { if (e.isPrimary) up(true) }
+      cv.addEventListener('contextrestored', () => { changed = true }); void document.fonts.load('700 10px Rubik', '1').then(() => { changed = true }, () => {})
       signal.addEventListener('abort', finish); raf = requestAnimationFrame(draw)
     })
   }
