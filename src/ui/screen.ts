@@ -5,6 +5,10 @@ const ICON: Record<string, string> = {
   play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>',
   ear: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   map: '<path d="M9 5L4 7.2v12L9 17l6 2.2 5-2.2V5l-5 2.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 5v12M15 7.2v12" stroke="currentColor" stroke-width="2"/>',
+  top: '<path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/>',
+  walk: '<circle cx="12" cy="6" r="3" fill="currentColor"/><path d="M12 10c-3 0-4 3-4.5 9h9C16 13 15 10 12 10z" fill="currentColor"/>',
+  turn: '<path d="M19 12a7 7 0 1 1-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17.8 2.8v4.8H13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  compass: '<path d="M12 2.5l4 9.5H8z" fill="#e8403f"/><path d="M12 21.5L8 12h8z" fill="#b3a5cb"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   trace: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -31,13 +35,27 @@ export class Screen {
   private close = button('round', 'לצאת לטייל', svg('close'), this.bar)
   private card = el('section', 'card', this.root)
   private again = button('again', 'לשחק באות', '', this.root)
+  private nav = el('div', 'nav', this.root)
+  private high = button('round', 'מבט מלמעלה', svg('top'), this.nav)
+  private spin = button('round', 'לסובב', svg('turn'), this.nav)
+  private north = button('round', 'לחזור למבט הרגיל', svg('compass'), this.nav)
+  onTop = () => {}
+  onTurn = () => {}
+  onStraight = () => {}
   onAgain = () => {}
   onExit = () => {}
   onRepeat = () => {}
   onMap = () => {}
   constructor() {
+    this.high.onclick = () => this.onTop(); this.spin.onclick = () => this.onTurn(); this.north.onclick = () => this.onStraight(); this.nav.hidden = true
     this.bar.hidden = this.card.hidden = this.again.hidden = true
     this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap()
+  }
+  /** The buttons for looking around. The needle always shows where north is. */
+  looking(show: boolean, top: boolean, turned: boolean, yaw: number) {
+    this.nav.hidden = !show; if (!show) return
+    if (this.high.dataset.on !== String(top)) { this.high.dataset.on = String(top); this.high.innerHTML = svg(top ? 'walk' : 'top'); this.high.setAttribute('aria-label', top ? 'לחזור ללכת' : 'מבט מלמעלה') }
+    this.north.hidden = !turned; (this.north.firstElementChild as SVGElement).style.transform = `rotate(${yaw}rad)`
   }
   say(text: string) { this.note.textContent = text }
   tint(c: string) { this.root.style.setProperty('--tint', c) }

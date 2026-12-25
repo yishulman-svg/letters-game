@@ -94,3 +94,15 @@ export async function playAll(ids) {
     }
   } finally { dev.voice.say = real; LOG.push('END') }
 }
+
+/** One picture with many views: each place seen from the given directions (in quarter turns). */
+export async function sheet(ids, turns, cols = 6) {
+  const { PLACES } = await import('/src/world/map.ts'), W = 330, H = 225, out = document.createElement('canvas'), shots = ids.flatMap(id => turns.map(t => [id, t])), x = out.getContext('2d')
+  out.width = W * cols; out.height = H * Math.ceil(shots.length / cols); out.id = 'sheet'; out.style.cssText = 'position:fixed;inset:0;z-index:99;width:100%;background:#fff'
+  document.querySelector('#sheet')?.remove(); const was = dev.done.slice(); dev.done.push(...PLACES.map(p => p.id))
+  for (const [i, [id, t]] of shots.entries()) {
+    const p = typeof id === 'string' ? PLACES.find(q => q.id === id).stand : id; dev.her.position.set(p[0], 0, p[1]); dev.view.yaw = t * Math.PI / 2; dev.skip(1.6)
+    x.drawImage(dev.renderer.domElement, i % cols * W, Math.floor(i / cols) * H, W - 3, H - 3); x.fillStyle = '#c00'; x.font = '16px sans-serif'; x.fillText(`${id} ${t}`, i % cols * W + 40, Math.floor(i / cols) * H + 18); await sleep(0)
+  }
+  dev.done.splice(0, dev.done.length, ...was); document.body.append(out)
+}

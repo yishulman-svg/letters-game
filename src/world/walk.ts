@@ -94,13 +94,13 @@ export function slide([x, z]: Point, dx: number, dz: number): Point {
   return [x, z]
 }
 
-export const CAMERA = { back: 8.6, up: 4.3 }
-/** 0 = low storybook view; 1 = high view, because something tall stands between her and the camera. */
-export function cameraLift(x: number, z: number): number {
+/** 0 = her usual view; 1 = high view, because something tall stands between her and the camera. The camera stands `dist` away, turned by `yaw`. */
+export function cameraLift(x: number, z: number, yaw = 0, pitch = Math.atan2(3.1, 8.6), dist = Math.hypot(3.1, 8.6)): number {
+  const back = Math.cos(pitch) * dist, up = Math.sin(pitch) * dist
   for (let t = 0.05; t < 1; t += 0.05) {
-    const pz = z + CAMERA.back * t, y = 1.2 + (CAMERA.up - 1.2) * t
-    for (const [a, b, c, d, h] of BOXES) if (y < h && x > a - 0.6 && x < c + 0.6 && pz > b && pz < d) return 1
-    for (const [a, b, r, h] of ROUNDS) if (y < h && Math.hypot(x - a, pz - b) < r + 0.5) return 1
+    const px = x + Math.sin(yaw) * back * t, pz = z + Math.cos(yaw) * back * t, y = 1.2 + up * t, w = 0.6 * Math.abs(Math.cos(yaw)), d0 = 0.6 * Math.abs(Math.sin(yaw))
+    for (const [a, b, c, d, h] of BOXES) if (y < h && px > a - w && px < c + w && pz > b - d0 && pz < d + d0) return 1
+    for (const [a, b, r, h] of ROUNDS) if (y < h && Math.hypot(px - a, pz - b) < r + 0.5) return 1
   }
   return 0
 }

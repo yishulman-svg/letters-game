@@ -18,3 +18,15 @@ export async function makeSign(place: Place): Promise<THREE.Sprite> {
   s.position.set(...place.sign); s.scale.setScalar(1.75); s.userData.place = place
   return s
 }
+
+/** "You are here", for the view from above: a pin whose tip rests on her head. */
+export function makePin(): THREE.Sprite {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 168
+  const x = c.getContext('2d')!; x.translate(64, 62)
+  x.beginPath(); x.moveTo(0, 100); x.bezierCurveTo(-14, 62, -56, 40, -56, 0); x.arc(0, 0, 56, Math.PI, 0); x.bezierCurveTo(56, 40, 14, 62, 0, 100)
+  x.fillStyle = '#7c4dff'; x.fill(); x.lineWidth = 9; x.strokeStyle = '#fffdf7'; x.stroke()
+  x.fillStyle = '#fffdf7'; x.beginPath(); x.moveTo(0, 28); x.bezierCurveTo(-46, -4, -20, -36, 0, -14); x.bezierCurveTo(20, -36, 46, -4, 0, 28); x.fill()
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, depthTest: false, transparent: true }))
+  s.center.set(0.5, 0.03); s.renderOrder = 5; s.visible = false; return s
+}

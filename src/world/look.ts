@@ -90,6 +90,7 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
     if (base.name === 'gold' || base.name === 'metal') { m.metalness = 0.35; m.roughness = 0.38 }
     const melts = !o.animated && !o.always && (!!o.roof || [PLAIN, 4, 6].includes(kind))
     const fades = !o.animated && !o.always
+    m.userData.melts = melts
     m.onBeforeCompile = s => {
       s.uniforms.uPools = pools; s.uniforms.uHer = herAt
       s.uniforms.uAxis = { value: new THREE.Vector3(...(o.axis ?? [0, 0]), o.axis ? 1 : 0) }

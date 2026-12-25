@@ -17,14 +17,15 @@ import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
 import { isMeadow, KOTEL, nextPlace, placeAt, PLACES, SOUTH, type Place, type Point } from './world/map'
-import { makeSign } from './world/signs'
-import { CAMERA, cameraLift, route, slide } from './world/walk'
+import { makePin, makeSign } from './world/signs'
+import { route, slide } from './world/walk'
+import { shortest, touches, View } from './world/view'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const note = document.querySelector<HTMLElement>('#note')!
 const title = document.querySelector<HTMLElement>('h1')!
 const storage = (() => { try { return localStorage } catch { return null } })() // some browsers refuse storage: she can still play
-const turn = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k
+const turn = (from: number, to: number, k: number) => from + shortest(from, to) * k
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -96,24 +97,41 @@ async function start() {
     marker.position.set(end[0], 0.09, end[1]); marker.visible = true
   }
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
-  canvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button || !ready || lesson || choosing) return
-    mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
+  const free = () => ready && !lesson && !choosing
+  const tap = (x: number, y: number) => {
+    mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
     ray.setFromCamera(mouse, camera)
     const hit = ray.intersectObjects([...signs.filter(s => s.visible), ...parts], true)[0]
     if (!hit) return
     let part: THREE.Object3D | null = hit.object
     while (part && !parts.includes(part) && part.parent !== scene) part = part.parent
-    const place = PLACES.find(p => p.node === part?.name) ?? hit.object.userData.place
+    const place = PLACES.find(p => p.node === part?.name) ?? hit.object.userData.place as Place | undefined
+    if (view.top) { lookDown(false); if (place) return void travel(place) }
     goTo(place ? place.stand : part?.name === KOTEL.node ? KOTEL.stand : [hit.point.x, hit.point.z])
-  })
+  }
   const ARROWS: Record<string, Point> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }
-  addEventListener('keydown', e => { if (ready && !lesson && !choosing && ARROWS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.add(e.code); path = []; e.preventDefault() } })
+  addEventListener('keydown', e => { 
+    if (!free() || e.ctrlKey || e.metaKey || e.altKey) return
+    if (ARROWS[e.code]) { keys.add(e.code); path = []; e.preventDefault() }
+    else if (e.code === 'KeyQ' || e.code === 'KeyE') { if (!e.repeat) view.turn(e.code === 'KeyQ' ? -Math.PI / 4 : Math.PI / 4) }
+    else if (e.code === 'KeyM' && !e.repeat) lookDown(!view.top)
+   })
   addEventListener('keyup', e => keys.delete(e.code))
   addEventListener('blur', () => keys.clear())
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 260)
   scene.add(camera)
+  // ---- looking around
+  const seen = new Map<THREE.Object3D, THREE.Object3D[]>()
+  /** Walls that do not melt away in front of her. */
+  const solid = () => parts.flatMap(p => seen.get(p) ?? seen.set(p, (() => { const out: THREE.Object3D[] = []; p.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.userData.melts && !['grass', 'path'].includes(m.name)) out.push(o) }); return out })()).get(p)!)
+  const sight = new THREE.Raycaster(), toCamera = new THREE.Vector3()
+  const view = new View(camera, (a, b) => { sight.far = toCamera.subVectors(b, a).length(); sight.set(a, toCamera.normalize()); return sight.intersectObjects(solid(), false).length > 0 })
+  const lookDown = (on: boolean) => { view.top = on; if (on) { view.focus = [0, 0]; view.pan(her.position.x, her.position.z); view.topZoom = 1; path = []; keys.clear(); marker.visible = false } }
+  screen.onTop = () => { if (free()) lookDown(!view.top) }; screen.onTurn = () => { if (free()) view.turn(Math.PI / 4) }; screen.onStraight = () => view.home()
+  touches(canvas, view, { free, tap, turned: () => {} })
+  /** a bright pointer over her head, for finding her from above */
+  const pointer = makePin(); scene.add(pointer)
   let far = 1
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false)
@@ -141,7 +159,7 @@ async function start() {
   /** Any lesson: everything else waits until it ends. Returns null when she left early. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<boolean | null> => {
     const mine = lesson = new AbortController()
-    path = []; keys.clear(); marker.visible = false; pose = { name: 'idle' }; screen.offer(null)
+    path = []; keys.clear(); marker.visible = false; lookDown(false); pose = { name: 'idle' }; screen.offer(null)
     let fresh = false
     try { fresh = await play(mine.signal) } catch (e) { console.error(e); screen.activity(null) }
     left = placeAt(her.position.x, her.position.z); lesson = null; gabiSpot = null
@@ -172,7 +190,7 @@ async function start() {
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   const closeMap = () => { choosing = false; screen.clear() }
   const openMap = (tab: Tab, speak = true) => {
-    choosing = true; keys.clear(); path = []; screen.offer(null)
+    choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
     const next = nextPlace(done), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
     const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const }))
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
@@ -201,12 +219,13 @@ async function start() {
 
   // ---- every frame
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const SPEED = 3.3, look = new THREE.Vector3(0, 1.7, -1.5)
-  let shown = 0, lift = 0, gabiSpeed = 0
+  const SPEED = 3.3
+  let shown = 0, gabiSpeed = 0
   function step(dt: number, t: number) {
     // her
     let vx = 0, vz = 0
     for (const k of keys) { vx += ARROWS[k][0]; vz += ARROWS[k][1] }
+    if (vx || vz) { [vx, vz] = view.toWorld(vx, vz); if (view.top) { view.pan(vx * dt * 14, vz * dt * 14); vx = vz = 0 } }
     const p = her.position, before: Point = [p.x, p.z]
     if (lesson) { /* she stays for the lesson */ }
     else if (vx || vz) {
@@ -227,10 +246,10 @@ async function start() {
     if (walking) {
       her.rotation.y = turn(her.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * 12))
       if (!moved) { moved = true }
-    } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, 0, 1 - Math.exp(-dt * 8))
+    } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, lesson ? 0 : view.yaw, 1 - Math.exp(-dt * 8))
     const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
-    const resting = ready && !lesson && !walking && !path.length
+    const resting = ready && !lesson && !walking && !path.length && !view.top
     if (here && !choosing && resting && !done.includes(here.id) && here !== left) void arrive(here)
     screen.offer(here && resting && !lesson && !choosing ? here.id : null)
 
@@ -239,8 +258,9 @@ async function start() {
     if ((think -= dt) <= 0) {
       think = 0.4
       // Standing still: he waits beside her, on the side of the next place, always in view.
-      const side = next && next.stand[0] < p.x ? -1 : 1
-      let goal: Point = [p.x + side * 1.5, p.z + (next && next.stand[1] < p.z ? -0.4 : 0.4)]
+      const [rx, rz] = view.toWorld(1, 0), [bx, bz] = view.toWorld(0, 1), toNext: Point = next ? [next.stand[0] - p.x, next.stand[1] - p.z] : [1, 1]
+      const side = toNext[0] * rx + toNext[1] * rz < 0 ? -1.5 : 1.5, back = toNext[0] * bx + toNext[1] * bz < 0 ? -0.4 : 0.4
+      let goal: Point = [p.x + side * rx + back * bx, p.z + side * rz + back * bz]
       if (gabiSpot) goal = gabiSpot
       else if (next && walking) {
         const way = [[p.x, p.z] as Point, ...route([p.x, p.z], next.stand)]
@@ -274,30 +294,28 @@ async function start() {
       const a = camera.position, ax = p.x - a.x, ay = 1.2 - a.y, az = p.z - a.z, L2 = ax * ax + ay * ay + az * az
       const k = ((s.position.x - a.x) * ax + (s.position.y - a.y) * ay + (s.position.z - a.z) * az) / L2
       const off = Math.hypot(a.x + ax * k - s.position.x, a.y + ay * k - s.position.y, a.z + az * k - s.position.z)
-      s.material.opacity += ((lesson ? 0 : shown) * (k > 0 && k < 0.95 && off < 2 ? 0 : 1) - s.material.opacity) * Math.min(1, dt * 8)
+      s.material.opacity += ((lesson ? 0 : shown) * (!view.top && ((k > 0 && k < 0.95 && off < 2) || a.distanceTo(s.position) < 6.5) ? 0 : 1) - s.material.opacity) * Math.min(1, dt * 8)
       s.position.y = place.sign[1] + (calm ? 0 : Math.sin(t * 1.6 + place.sign[0]) * 0.12)
-      s.scale.setScalar((near ? 2.2 : 1.75) * (isNext && !calm ? 1 + 0.08 * Math.sin(t * 3.4) : 1))
+      s.scale.setScalar((near ? 2.2 : 1.75) * (1 + view.high * 0.9 * view.topZoom) * (isNext && !calm ? 1 + 0.08 * Math.sin(t * 3.4) : 1))
     }
     if (marker.visible) { const k = calm ? 0 : (t * 1.4) % 1; marker.scale.setScalar(0.8 + k * 0.7); (marker.material as THREE.MeshBasicMaterial).opacity = 0.95 - k * 0.6 }
 
     // camera
-    const aside = lesson ? here?.aside ?? 0 : 0
-    lift += ((lesson ? 0 : cameraLift(p.x, p.z)) - lift) * (1 - Math.exp(-dt * 3))
-    const ease = snap ? 1 : 1 - Math.exp(-dt * 4); snap = false
-    camera.position.x += (p.x + aside - camera.position.x) * ease
-    camera.position.y += (CAMERA.up * far + lift * 6.8 - camera.position.y) * ease
-    camera.position.z += (p.z + CAMERA.back * far - lift * 4.2 - camera.position.z) * ease
-    look.x += (p.x - look.x) * ease; look.y += (1.9 - lift * 1.1 - look.y) * ease; look.z += (p.z - 1.5 + lift * 1.3 - look.z) * ease
-    camera.lookAt(look)
+    view.update(dt, [p.x, p.z], { far, lesson: !!lesson, aside: lesson ? here?.aside ?? 0 : 0, snap }); snap = false
+    const fog = scene.fog as THREE.Fog; fog.near = 38 + view.high * 60; fog.far = 130 + view.high * 60
+    pointer.visible = view.high > 0.3 && ready
+    if (pointer.visible) { const k = (1.6 + 1.8 * view.topZoom) * (1 + (calm ? 0 : 0.06 * Math.sin(t * 4))); pointer.position.set(p.x, 1.7, p.z); pointer.scale.set(k * 0.76, k, 1); pointer.material.opacity = Math.min(1, view.high * 1.4 - 0.4) }
+    screen.looking(ready && !lesson && !choosing, view.top, view.changed, view.shownYaw)
 
     // the sky, the sun's shadows and the small leaves and grass follow her
     sky.dome.position.set(camera.position.x, 0, camera.position.z)
-    const cx = Math.round(p.x / 4) * 4, cz = Math.round(Math.max(0, p.z) / 4) * 4
+    const [ax, az] = view.top ? view.focus : [p.x, p.z], cx = Math.round(ax / 4) * 4, cz = Math.round(Math.max(0, az) / 4) * 4
     if (sun.target.position.x !== cx || sun.target.position.z !== cz) { sun.target.position.set(cx, 0, cz); sun.position.set(cx - 19, 21, cz + 17) }
-    lawns.forEach((l, i) => { l.mesh.visible = l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + 8 })
-    for (const l of leaves) { const b = l.boundingSphere!; l.visible = b.center.z + b.radius > p.z - 30 && b.center.z - b.radius < p.z + 8 }
+    // Grass blades are too small to see from above; what is behind her is skipped by the camera itself.
+    const south = Math.cos(view.shownYaw) < 0.75, reach = south ? 22 : 8
+    lawns.forEach((l, i) => { l.mesh.visible = view.high < 0.6 && l.to > p.z - 17 && (i ? lawns[i - 1].to : -26) < p.z + reach })
+    for (const l of leaves) { const b = l.boundingSphere!; l.visible = view.high < 0.6 && b.center.z + b.radius > p.z - 30 && b.center.z - b.radius < p.z + (south ? 26 : 8) }
   }
-  camera.position.set(0, CAMERA.up, CAMERA.back)
 
   const timer = new THREE.Timer()
   timer.connect(document)
@@ -321,14 +339,14 @@ async function start() {
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
-    camera, renderer, scene, her, gabi: gabi.object, done, goTo, voice, stage, gardens, travel, renderInfo: renderer.info, screen, progress,
+    camera, renderer, scene, her, view, gabi: gabi.object, done, goTo, voice, stage, gardens, travel, renderInfo: renderer.info, screen, progress,
     /** run the game forward without waiting for the screen */
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
   } })
   note.textContent = 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
   await screen.start()
   voice.unlock(); title.classList.add('gone'); ready = true
-  void voice.say(done.length ? [nextPlace(done) ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk'])
+  void voice.say(done.length ? [nextPlace(done) ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk', 'say_turn'])
   // Everything for later is fetched now, quietly.
   void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}) })
 }
