@@ -1,10 +1,9 @@
-// Letter outlines from Rubik Bold (SIL OFL) for the 3D letters.
+// Letter outlines from Rubik Bold (SIL OFL) for the 3D letters and digits.
 import { readFileSync, writeFileSync } from 'node:fs'
 import opentype from 'opentype.js'
-const b = readFileSync('node_modules/@fontsource/rubik/files/rubik-hebrew-700-normal.woff')
-const font = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
 const out = {}
-for (const c of 'אבגדהוזחטיכלמנסעפצקרשתםןץףך') {
+for (const [part, letters] of [['hebrew', 'אבגדהוזחטיכלמנסעפצקרשתםןץףך'], ['latin', '0123456789+−=']]) for (const c of letters) {
+  const b = readFileSync(`node_modules/@fontsource/rubik/files/rubik-${part}-700-normal.woff`), font = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
   const p = font.charToGlyph(c).getPath(0, 0, 100)
   out[c] = p.commands.map(k => [k.type, ...['x1', 'y1', 'x2', 'y2', 'x', 'y'].filter(a => a in k).map(a => Math.round((a[0] === 'y' ? -k[a] : k[a]) * 10) / 10)])
 }

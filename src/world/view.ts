@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Point } from './map'
-import { cameraLift } from './walk'
+import { cameraLift, type Walk } from './walk'
 
 /** The usual storybook view: low, from the south. Turning, tilting and coming closer start from here. */
 export const HOME = { pitch: Math.atan2(3.1, 8.6), dist: Math.hypot(3.1, 8.6) }
@@ -10,6 +10,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 export const shortest = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const compassTurned = (yaw: number) => Math.abs(shortest(0, yaw)) > 0.12
 
+export const VILLAGE_VIEW: View['ground'] = { lift: cameraLift, pan: [-22, 22, -16, 74] }
 /** Where she looks from: `yaw` 0 looks north and grows to the west, `pitch` is the height, `zoom` the distance. */
 export class View {
   yaw = 0; pitch = HOME.pitch; zoom = 1
@@ -18,6 +19,8 @@ export class View {
   private lift = 0; private lifted = 0; private wait = 0
   /** 0 on the ground, 1 when looking from above */
   high = 0
+  /** the land she is in: where a building hides her, and how far the view from above may move */
+  ground: { lift: Walk['cameraLift']; pan: [number, number, number, number] } = VILLAGE_VIEW
   constructor(private camera: THREE.PerspectiveCamera, private hidden: (from: THREE.Vector3, to: THREE.Vector3) => boolean) {}
 
   /** A finger moved by this share of the screen. */
@@ -26,7 +29,7 @@ export class View {
     const across = this.topDist * 2 * Math.tan(this.camera.fov * Math.PI / 360), s = Math.sin(this.yaw), c = Math.cos(this.yaw), aspect = this.camera.aspect
     this.pan((-dx * c * aspect - dy * s) * across, (dx * s * aspect - dy * c) * across)
   }
-  pan(x: number, z: number) { this.focus = [clamp(this.focus[0] + x, -22, 22), clamp(this.focus[1] + z, -16, 74)] }
+  pan(x: number, z: number) { const [a, b, c, d] = this.ground.pan; this.focus = [clamp(this.focus[0] + x, a, b), clamp(this.focus[1] + z, c, d)] }
   turn(by: number) { this.yaw += by }
   closer(k: number) { if (this.top) this.topZoom = clamp(this.topZoom / k, 0.4, 2); else this.zoom = clamp(this.zoom / k, 0.5, 1.7) }
   home() { this.yaw -= shortest(0, this.yaw); this.yaw = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI; this.pitch = HOME.pitch; this.zoom = 1; this.topZoom = 1 }
@@ -40,7 +43,7 @@ export class View {
     let pitch = o.lesson ? HOME.pitch : this.pitch, dist = HOME.dist * o.far * (o.lesson ? 1 : this.zoom)
     if ((this.wait -= dt) <= 0) {
       this.wait = 0.12
-      this.lifted = o.lesson || this.top ? 0 : Math.max(cameraLift(x, z, this.yaw, pitch, dist), this.hidden(from.set(x, 1.4, z), this.spot(to, x, HEAD, z, this.yaw, pitch, dist)) ? 1 : 0)
+      this.lifted = o.lesson || this.top ? 0 : Math.max(this.ground.lift(x, z, this.yaw, pitch, dist), this.hidden(from.set(x, 1.4, z), this.spot(to, x, HEAD, z, this.yaw, pitch, dist)) ? 1 : 0)
     }
     this.lift += (this.lifted - this.lift) * (o.snap ? 1 : 1 - Math.exp(-dt * 3))
     const up = Math.max(LIFTED, pitch); dist *= 1 + 0.18 * this.lift; pitch += (up - pitch) * this.lift

@@ -1,14 +1,23 @@
 import * as THREE from 'three'
-import { CORNER, PLACES } from './map'
+import { CORNER, PLACES, type Place } from './map'
 
 /** Colour returns as a growing pool of paint around each place. One set of values is shared by every surface. */
 const FULL = 9, ALL = 70, SPEED = 3.4
-export const pools = { value: [...PLACES.map(p => new THREE.Vector3(p.centre[0], p.centre[1], 0)), new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(...CORNER.centre, 4.4)] }
+type Spot = Pick<Place, 'id' | 'centre'>
+const village: Spot[] = PLACES, HOME_POOLS: [number, number, number][] = [[0, 0, 4.2], [...CORNER.centre, 4.4]]
+export const pools = { value: [...village.map(p => new THREE.Vector3(p.centre[0], p.centre[1], 0)), ...HOME_POOLS.map(p => new THREE.Vector3(...p))] }
 const goal = pools.value.map(p => p.z)
+let spots = village
 
+/** The same pools serve whichever land she is in. `always`: spots that never lost their colour. */
+export function colourLand(places: Spot[] = village, always: [number, number, number][] = HOME_POOLS): void {
+  if (places.length + always.length > pools.value.length) throw new Error('too many coloured places')
+  spots = places
+  pools.value.forEach((v, i) => { const p = places[i], a = always[i - places.length]; if (p) v.set(p.centre[0], p.centre[1], 0); else if (a) v.set(...a); else v.set(0, 0, 0); goal[i] = v.z })
+}
 export function returnColour(done: string[], instantly = false): void {
-  const all = PLACES.every(p => done.includes(p.id))
-  PLACES.forEach((p, i) => { goal[i] = done.includes(p.id) ? (all ? ALL : FULL) : 0; if (instantly) pools.value[i].z = goal[i] })
+  const all = spots.every(p => done.includes(p.id))
+  spots.forEach((p, i) => { goal[i] = done.includes(p.id) ? (all ? ALL : FULL) : 0; if (instantly) pools.value[i].z = goal[i] })
 }
 /** Says whether colour is still spreading. */
 export function growColour(dt: number): boolean {

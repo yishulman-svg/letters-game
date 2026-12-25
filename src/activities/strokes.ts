@@ -1,4 +1,5 @@
 /** How each printed letter is written: strokes in order, each from its start to its end, in a 100 by 100 box (y down). */
+import { DIGITS, DIGITS_ALSO } from './digits'
 import { SCRIPT } from './script'
 export type Pt = [number, number]
 export const STROKES: Record<string, Pt[][]> = {
@@ -41,8 +42,11 @@ export const ALSO: Record<string, Pt[][][]> = {
   ץ: [[[[26, 12], [32, 34], [52, 46]], [[78, 12], [74, 32], [52, 46], [52, 96]]]],
   ט: [[[[24, 20], [24, 60], [40, 80], [62, 80], [79, 62], [79, 34], [66, 20], [50, 28]]]],
 }
-/** Print letters by name; handwritten ones with a k in front, as in 'kא'. */
-export const strokesOf = (id: string): Pt[][] => id[0] === 'k' ? SCRIPT[id[1]] : STROKES[id]
+/** Print letters by name; handwritten ones with a k in front, as in 'kא', and digits with a d, as in 'd7'. */
+export const strokesOf = (id: string): Pt[][] => id[0] === 'k' ? SCRIPT[id[1]] : id[0] === 'd' ? DIGITS[id[1]] : STROKES[id]
+const alsoOf = (id: string): Pt[][][] => (id[0] === 'd' ? DIGITS_ALSO[id[1]] : ALSO[id]) ?? []
+/** The others of its own kind: a digit is never taken for a letter. */
+const family = (id: string): [string, string[]] => id[0] === 'k' ? ['k', Object.keys(SCRIPT)] : id[0] === 'd' ? ['d', Object.keys(DIGITS)] : ['', Object.keys(STROKES)]
 const mix = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -146,14 +150,15 @@ export function unlike(ink: Pt[], shape: Pt[], enough = Infinity): number {
   }
   return off
 }
-const SHAPES = new Map<string, Pt[]>()
-/** The whole letter as points, once. The taught ways of one letter all give the same shape. */
-const shapeOf = (id: string): Pt[] => SHAPES.get(id) ?? SHAPES.set(id, strokesOf(id).flatMap(smooth)).get(id)!
+const SHAPES = new Map<string, Pt[][]>()
+/** The whole letter as points, once. The taught ways of one letter all give the same shape; those of a digit do not (an open 4, a closed 4). */
+const shapesOf = (id: string): Pt[][] => SHAPES.get(id) ?? SHAPES.set(id, [strokesOf(id), ...(id[0] === 'd' ? alsoOf(id) : [])].map(w => w.flatMap(smooth))).get(id)!
+const nearest = (ink: Pt[], id: string, enough?: number) => Math.min(...shapesOf(id).map(s => unlike(ink, s, enough)))
 /** The path was right but the drawing clearly is another letter: a base that sticks out makes כ into ב, a gap makes ח into ה. */
 const CLEARLY = 0.62
 export function looksLikeAnother(id: string, ink: Pt[], atMost = Infinity): boolean {
-  const k = id[0] === 'k' ? 'k' : '', mine = unlike(ink, shapeOf(id))
-  return mine > 1.2 && Object.keys(k ? SCRIPT : STROKES).some(l => k + l !== id && unlike(ink, shapeOf(k + l), mine) < Math.min(atMost, mine * CLEARLY))
+  const [k, others] = family(id), mine = nearest(ink, id)
+  return mine > 1.2 && others.some(l => k + l !== id && nearest(ink, k + l, mine) < Math.min(atMost, mine * CLEARLY))
 }
 export class Tracer {
   private ways: Way[]
@@ -164,7 +169,7 @@ export class Tracer {
   private all: Pt[] = []
   private now: Pt[] = []
   /** `free`: she writes on her own, so other ways that are taught count as well. */
-  constructor(private letter: string, free = true) { this.ways = [strokesOf(letter), ...(free ? ALSO[letter] ?? [] : [])].map(w => new Way(w.map(smooth))) }
+  constructor(private letter: string, free = true) { this.ways = [strokesOf(letter), ...(free ? alsoOf(letter) : [])].map(w => new Way(w.map(smooth))) }
   /** The way she seems to be using; a finished one before all others. */
   private get best() { const how = (w: Way) => (w.done ? 1e6 : 0) + w.stroke * 1000 + w.reached; return this.ways.reduce((a, b) => how(b) > how(a) ? b : a) }
   get strokes() { return this.best.strokes }
@@ -174,12 +179,13 @@ export class Tracer {
   get done() { return this.ways.some(w => w.done) }
   private again() { this.more = 0; this.all = []; this.ways = this.ways.map(w => new Way(w.strokes)); return 'miss' as const }
   move(to: Pt) {
-    if (this.done) { if (this.at) this.more += dist(this.at, to); this.at = to } else { const from = this.now.at(-1) ?? to, n = Math.max(1, Math.ceil(dist(from, to) / 2)); for (let k = 1; k <= n; k++) this.now.push(mix(from, to, k / n)); for (const w of this.ways) w.move(to) }
+    if (this.done) { if (this.at) this.more += dist(this.at, to); this.at = to; for (const w of this.ways) if (!w.done) w.move(to) } else { const from = this.now.at(-1) ?? to, n = Math.max(1, Math.ceil(dist(from, to) / 2)); for (let k = 1; k <= n; k++) this.now.push(mix(from, to, k / n)); for (const w of this.ways) w.move(to) }
   }
   /** The finger left the screen: was it a whole stroke, a part of one, or something else? */
   lift(cancel = false): Lifted {
     const now = this.now; this.at = null; this.now = []; if (!cancel) this.all.push(...now)
-    if (this.more > 8 && !cancel) return this.again()
+    // The line may also belong to a longer way of writing the same, such as the bar of a 7.
+    if (this.more > 8 && !cancel) { const whole = this.ways.filter(w => !w.done).some(w => w.lift() === 'done' && w.done); if (!whole) return this.again(); this.more = 0; return 'done' }
     this.more = 0; const was = this.done, r = this.ways.map(w => w.lift(cancel))
     // A line that was not accepted can still show which letter she meant, but only when everything together clearly is that letter.
     if (!was && this.done && (looksLikeAnother(this.letter, this.best.written.flat()) || looksLikeAnother(this.letter, this.all, 1.5))) return this.again()

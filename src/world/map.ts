@@ -1,6 +1,10 @@
 /** The toy map in game coordinates: x = east, z = south. Matches blender/world.py and south.py, where y = -z. */
 export type Point = [number, number]
-export interface Place { id: string; node: string; /** centre of its colour */ centre: Point; /** where she stops */ stand: Point; /** floating letter */ sign: [number, number, number]; tint: string; /** lesson camera: how far to the side, to see past a building */ aside?: number }
+export interface Place { id: string; node: string; /** centre of its colour */ centre: Point; /** where she stops */ stand: Point; /** floating letter */ sign: [number, number, number]; tint: string; /** lesson camera: how far to the side, to see past a building */ aside?: number; /** what its sign shows, when that is not the id */ face?: string }
+export type Box = [number, number, number, number, number]
+export type Round = [number, number, number, number]
+/** What walking needs to know about a world. `grid`: west edge, north edge, columns and rows of half a step. */
+export interface Land { boxes: Box[]; rounds: Round[]; inside(x: number, z: number): boolean; grid: [number, number, number, number]; /** a free point everything can be reached from */ start: Point }
 
 export const PLACES: Place[] = [
   { id: 'ב', node: 'bet', centre: [-9, 7], stand: [-9, 8.8], sign: [-9, 4.1, 5.6], tint: '#ff5fa2' },
@@ -36,7 +40,7 @@ export const leadTo = (done: string[], played: (id: string) => boolean): Place |
 export const placeAt = (x: number, z: number): Place | undefined => PLACES.find(p => Math.hypot(x - p.stand[0], z - p.stand[1]) < 1.5)
 
 /** Solid boxes [x0, z0, x1, z1, height]. */
-export const BOXES: [number, number, number, number, number][] = [
+export const BOXES: Box[] = [
   [-40, -50, 7.2, -11, 3.6], [7.2, -12.9, 9.9, -11, 3.6], [15.1, -12.9, 40, -11, 3.6], [17.8, -50, 40, -12.9, 5],
   [7.2, -50, 17.8, -18.3, 6], [14.6, -18.4, 14.8, -13.9, 1],
   [-17.2, -14.5, -11.4, -10.6, 3.8], [-8.9, -8.5, -7.1, -7.3, 0.8],
@@ -49,7 +53,7 @@ export const BOXES: [number, number, number, number, number][] = [
 export const CORNER = { centre: [-15.5, 12.5] as Point, stand: [-15.5, 13.4] as Point }
 export const CORNER_STOOLS: Point[] = [3, 4, 2, 5, 1, 6, 0, 7].map(i => { const a = Math.PI * (1.04 + i * 0.92 / 7); return [CORNER.centre[0] + Math.cos(a) * 2.55, CORNER.centre[1] + Math.sin(a) * 2.2] })
 /** Round obstacles [x, z, radius, height]. */
-export const ROUNDS: [number, number, number, number][] = [
+export const ROUNDS: Round[] = [
   ...CORNER_STOOLS.map(([x, z]) => [x, z, 0.42, 0] as [number, number, number, number]), [10, 22.1, 2.5, 2.2], ...([22, 38, 54].flatMap(z => [-15, 15].map(x => [x, z, 0.3, 0])) as [number, number, number, number][]), ...([28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, z, 0.1, 0])) as [number, number, number, number][]),
   [3.5, -9.2, 2.5, 3], [-17, -1, 1.8, 6.5], [15.4, -3.9, 0.7, 0.9], [8.1, 6.9, 0.15, 0],
   ...([[-4.6, 4.2], [4.4, 4.6], [-12, -4.6], [9.4, -4.2], [-14, 5], [-4.1, 9.2], [15.2, 2.7]] as Point[]).map(([x, z]) => [x, z, 0.3, 0] as [number, number, number, number]),
@@ -58,6 +62,7 @@ export const ROUNDS: [number, number, number, number][] = [
 /** She may walk inside these: the old city's circle, the long gardens, and the round end. */
 export const inPark = (x: number, z: number): boolean =>
   Math.hypot(x, z + 2) <= 23.5 || (Math.abs(x) < 23.8 && z >= -2 && z < 63) || Math.hypot(x, z - 66) < 12
+export const VILLAGE: Land = { boxes: BOXES, rounds: ROUNDS, inside: inPark, grid: [-26, -28, 106, 214], start: [0, 0] }
 
 const PADS: Point[] = [[-9, 8.6], [12, 9.4], [3.5, -6.6], [-8, -8.2], [15.5, -0.8], [-14.3, -8.9], [-16.4, 2.6], [0, 73], ...PLACES.filter(p => p.stand[1] > 20 && p.stand[1] < 70).map(p => p.stand)]
 const ROADS: [Point, Point][] = [
