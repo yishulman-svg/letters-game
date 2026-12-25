@@ -21,3 +21,11 @@ export function units(text: string): string[] {
   return out
 }
 export const baseLetter = (unit: string): string => FINAL[unit] ?? unit
+
+/** A pointed word cut into what she taps: each letter together with its marks. */
+export function clusters(text: string): string[] {
+  const out: string[] = []
+  for (const c of text.normalize('NFD')) if (MARK.test(c) && out.length) out[out.length - 1] += c; else out.push(c)
+  return out.map(c => c.normalize('NFC'))
+}
+export const hasVowel = (cluster: string): boolean => /[\u05B1-\u05BB\u05C7]/.test(cluster.normalize('NFD'))

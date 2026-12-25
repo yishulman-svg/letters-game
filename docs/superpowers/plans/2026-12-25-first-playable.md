@@ -22,8 +22,8 @@
 - Tapping far away or on a building: she walks to the nearest free spot. (Task 3)
 
 ## Tasks
-- [ ] **1. Learning rules and content** — `src/content/{letters,words}.ts`, `src/learning/{hebrew,mastery,choices,store}.ts`, tests in `tests/`.
-- [ ] **2. Models** — `blender/*.py` → `public/models/*.glb`; `ASSETS.md`. Renders inspected. User sees girl and scene.
-- [ ] **3. World** — `src/world/`: walking, camera, guide, colour return. Tests for walk/obstacle maths.
-- [ ] **4. Activities, voice and screens** — `src/activities/`, `src/audio/`, `src/ui/`, `tools/make-voice`. Test: every spoken line has a file.
-- [ ] **5. Publish** — `.github/workflows/pages.yml`: test, build, deploy on push to main; check live link.
+- [x] **1. Learning rules and content** — `src/content/{letters,words}.ts`, `src/learning/{hebrew,mastery,choices,store}.ts`, tests in `tests/`.
+- [x] **2. Models** — `blender/*.py` → `public/models/*.glb`; `ASSETS.md`. Renders inspected. User sees girl and scene.
+- [x] **3. World** — `src/world/`: walking, camera, guide, colour return. Tests for walk/obstacle maths.
+- [x] **4. Activities, voice and screens** — `src/activities/`, `src/audio/`, `src/ui/`, `tools/make-voice`. Test: every spoken line has a file.
+- [x] **5. Publish** — `.github/workflows/pages.yml`: test, build, deploy on push to main; check live link.

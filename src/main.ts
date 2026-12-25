@@ -3,18 +3,21 @@ import '@fontsource/rubik/hebrew-700.css'
 import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { LINES } from './content/lines'
+import { playPlace, type Actor, type World } from './activities/flow'
+import { Voice } from './audio/voice'
+import { emptyProgress, loadProgress, saveProgress } from './learning/store'
+import { Screen } from './ui/screen'
 import { growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
-import { isMeadow, KOTEL, nextPlace, placeAt, PLACES, type Point } from './world/map'
+import { isMeadow, KOTEL, nextPlace, placeAt, PLACES, type Place, type Point } from './world/map'
 import { makeSign } from './world/signs'
 import { CAMERA, cameraLift, route, slide } from './world/walk'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const note = document.querySelector<HTMLElement>('#note')!
 const title = document.querySelector<HTMLElement>('h1')!
-const say = (id: string) => { note.textContent = LINES.find(l => l.id === id)!.text }
+const storage = (() => { try { return localStorage } catch { return null } })() // some browsers refuse storage: she can still play
 const turn = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k
 
 async function start() {
@@ -66,8 +69,12 @@ async function start() {
   act('idle')
 
   // ---- controls
-  const done: string[] = [], keys = new Set<string>()
-  let path: Point[] = [], moved = false, cheering = 0
+  const progress = storage ? loadProgress(storage) : emptyProgress(), done = progress.done
+  returnColour(done, true)
+  const screen = new Screen(), voice = new Voice(t => screen.say(t))
+  let ready = false, lesson: AbortController | null = null, left: Place | undefined, pose: { name: string; face?: Point } | null = null, gabiSpot: Point | null = null, shared = false
+  const keys = new Set<string>()
+  let path: Point[] = [], moved = false
   const goTo = (p: Point) => {
     path = route([her.position.x, her.position.z], p)
     const end = path[path.length - 1]
@@ -75,7 +82,7 @@ async function start() {
   }
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
   canvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button) return
+    if (!e.isPrimary || e.button || !ready || lesson) return
     mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
     ray.setFromCamera(mouse, camera)
     const hit = ray.intersectObjects([...signs, ...world.scene.children], true)[0]
@@ -86,11 +93,12 @@ async function start() {
     goTo(place ? place.stand : part?.name === KOTEL.node ? KOTEL.stand : [hit.point.x, hit.point.z])
   })
   const ARROWS: Record<string, Point> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }
-  addEventListener('keydown', e => { if (ARROWS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.add(e.code); path = []; e.preventDefault() } })
+  addEventListener('keydown', e => { if (ready && !lesson && ARROWS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.add(e.code); path = []; e.preventDefault() } })
   addEventListener('keyup', e => keys.delete(e.code))
   addEventListener('blur', () => keys.clear())
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 260)
+  scene.add(camera)
   let far = 1
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false)
@@ -101,11 +109,36 @@ async function start() {
   }
   addEventListener('resize', resize); resize()
 
-  const arrive = (id: string) => {
-    done.push(id); returnColour(done); path = []; marker.visible = false
-    cheering = 2.4; act('cheer'); say('say_colour')
-    setTimeout(() => { if (nextPlace(done)) say('say_next') }, 4200)
+  // ---- lessons
+  const people = new Map<string, Promise<Actor>>()
+  const person = (name: string) => people.get(name) ?? people.set(name, load(name).then(g => {
+    paint(g.scene, { cloth: true, animated: true }); g.scene.traverse(o => { o.frustumCulled = false })
+    const m = new THREE.AnimationMixer(g.scene), clips = Object.fromEntries(g.animations.map(a => [a.name, m.clipAction(a)])); let now = ''
+    return { object: g.scene, act(n: string) { if (n === now) return; clips[now]?.fadeOut(0.2); clips[n].reset().fadeIn(now ? 0.2 : 0).play(); now = n }, update: (dt: number) => { m.update(dt) } }
+  }).catch(e => { people.delete(name); throw e })).get(name)!
+  const stage: World = {
+    scene, camera, ticks: new Set(), load: person,
+    pose: (name, face) => { pose = { name, face } }, gabiAt: p => { gabiSpot = p; think = 0 },
   }
+  const arrive = async (place: Place) => {
+    const mine = lesson = new AbortController()
+    path = []; keys.clear(); marker.visible = false; pose = { name: 'idle' }; screen.offer(null)
+    let fresh = false
+    try {
+      fresh = await playPlace({ place, world: stage, voice, screen, progress, signal: mine.signal, save: () => { if (storage) saveProgress(progress, storage) }, coloured: () => returnColour(done) })
+    } catch (e) { console.error(e); screen.activity(null) }
+    const quit = mine.signal.aborted
+    left = place; lesson = null; gabiSpot = null
+    if (quit) { pose = null; void voice.say(['say_next']); return }
+    const cheer = pose = { name: 'cheer' }
+    setTimeout(() => { if (pose === cheer) pose = null }, 2600)
+    const lines = fresh ? ['say_colour'] : ['yes_1']
+    if (!nextPlace(done)) lines.push('say_share')
+    else { if (!shared) { lines.push('say_share'); shared = true } lines.push('say_next') }
+    void voice.say(lines)
+  }
+  screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
+  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson) void arrive(p) }
 
   // ---- every frame
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -116,7 +149,7 @@ async function start() {
     let vx = 0, vz = 0
     for (const k of keys) { vx += ARROWS[k][0]; vz += ARROWS[k][1] }
     const p = her.position, before: Point = [p.x, p.z]
-    if (cheering > 0) { cheering -= dt; if (cheering <= 0) act('idle') }
+    if (lesson) { /* she stays for the lesson */ }
     else if (vx || vz) {
       const n = SPEED * dt / Math.hypot(vx, vz);
       [p.x, p.z] = slide(before, vx * n, vz * n); marker.visible = false
@@ -129,14 +162,18 @@ async function start() {
       if (!path.length) marker.visible = false
     }
     const dx = p.x - before[0], dz = p.z - before[1], walking = Math.hypot(dx, dz) > 1e-4
-    if (cheering <= 0) act(walking ? 'walk' : 'idle')
+    if (walking && !lesson) pose = null
+    act(pose?.name ?? (walking ? 'walk' : 'idle'))
     actions.walk.timeScale = 1.45
     if (walking) {
       her.rotation.y = turn(her.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * 12))
-      if (!moved) { moved = true; title.classList.add('gone') }
-    } else if (cheering > 0 || !moved) her.rotation.y = turn(her.rotation.y, 0, 1 - Math.exp(-dt * 8))
+      if (!moved) { moved = true }
+    } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, 0, 1 - Math.exp(-dt * 8))
     const here = placeAt(p.x, p.z)
-    if (here && !done.includes(here.id) && !path.length && cheering <= 0) arrive(here.id)
+    if (left && here !== left) left = undefined
+    const resting = ready && !lesson && !walking && !path.length
+    if (here && resting && !done.includes(here.id) && here !== left) void arrive(here)
+    screen.offer(here && resting && !lesson ? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
     const g = gabi.object.position, next = nextPlace(done)
@@ -145,7 +182,8 @@ async function start() {
       // Standing still: he waits beside her, on the side of the next place, always in view.
       const side = next && next.stand[0] < p.x ? -1 : 1
       let goal: Point = [p.x + side * 1.5, p.z + (next && next.stand[1] < p.z ? -0.4 : 0.4)]
-      if (next && walking) {
+      if (gabiSpot) goal = gabiSpot
+      else if (next && walking) {
         const way = [[p.x, p.z] as Point, ...route([p.x, p.z], next.stand)]
         let ahead = 3
         for (let i = 1; i < way.length; i++) {
@@ -163,29 +201,31 @@ async function start() {
       const m = Math.min(gd, gabiSpeed * dt)
       if (gd > 1e-3) { g.x += (to[0] - g.x) / gd * m; g.z += (to[1] - g.z) / gd * m; gabi.object.rotation.y = turn(gabi.object.rotation.y, Math.atan2(to[0] - g.x, to[1] - g.z), 1 - Math.exp(-dt * 9)) }
       if (gd - m < 0.06) gabiPath.shift()
-    } else gabi.object.rotation.y = turn(gabi.object.rotation.y, next && moved && cheering <= 0 ? Math.atan2(next.stand[0] - g.x, next.stand[1] - g.z) : Math.atan2(p.x - g.x, 2), 1 - Math.exp(-dt * 4))
+    } else gabi.object.rotation.y = turn(gabi.object.rotation.y, next && moved && !lesson ? Math.atan2(next.stand[0] - g.x, next.stand[1] - g.z) : Math.atan2(p.x - g.x, 2), 1 - Math.exp(-dt * 4))
     gabi.move(t, gabiSpeed, calm)
 
     // colour, signs, marker
     growColour(dt)
-    herAt.value.set(p.x, 1.15, p.z)
+    herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
+    for (const f of [...stage.ticks]) f(dt, t)
     for (const s of signs) {
       const place = s.userData.place, isNext = place === next, near = placeAt(p.x, p.z) === place
       // A sign standing between the camera and her steps aside.
       const a = camera.position, ax = p.x - a.x, ay = 1.2 - a.y, az = p.z - a.z, L2 = ax * ax + ay * ay + az * az
       const k = ((s.position.x - a.x) * ax + (s.position.y - a.y) * ay + (s.position.z - a.z) * az) / L2
       const off = Math.hypot(a.x + ax * k - s.position.x, a.y + ay * k - s.position.y, a.z + az * k - s.position.z)
-      s.material.opacity += (shown * (k > 0 && k < 0.95 && off < 2 ? 0 : 1) - s.material.opacity) * Math.min(1, dt * 8)
+      s.material.opacity += ((lesson ? 0 : shown) * (k > 0 && k < 0.95 && off < 2 ? 0 : 1) - s.material.opacity) * Math.min(1, dt * 8)
       s.position.y = place.sign[1] + (calm ? 0 : Math.sin(t * 1.6 + place.sign[0]) * 0.12)
       s.scale.setScalar((near ? 2.2 : 1.75) * (isNext && !calm ? 1 + 0.08 * Math.sin(t * 3.4) : 1))
     }
     if (marker.visible) { const k = calm ? 0 : (t * 1.4) % 1; marker.scale.setScalar(0.8 + k * 0.7); (marker.material as THREE.MeshBasicMaterial).opacity = 0.95 - k * 0.6 }
 
     // camera
-    lift += (cameraLift(p.x, p.z) - lift) * (1 - Math.exp(-dt * 3))
+    const aside = lesson ? here?.aside ?? 0 : 0
+    lift += ((lesson ? 0 : cameraLift(p.x, p.z)) - lift) * (1 - Math.exp(-dt * 3))
     const ease = 1 - Math.exp(-dt * 4)
-    camera.position.x += (p.x - camera.position.x) * ease
+    camera.position.x += (p.x + aside - camera.position.x) * ease
     camera.position.y += (CAMERA.up * far + lift * 6.8 - camera.position.y) * ease
     camera.position.z += (p.z + CAMERA.back * far - lift * 4.2 - camera.position.z) * ease
     look.x += (p.x - look.x) * ease; look.y += (1.9 - lift * 1.1 - look.y) * ease; look.z += (p.z - 1.5 + lift * 1.3 - look.z) * ease
@@ -215,11 +255,15 @@ async function start() {
     renderer.render(scene, camera)
   })
   if (import.meta.env.DEV) Object.assign(window, { dev: {
-    camera, renderer, scene, her, gabi: gabi.object, done, goTo,
+    camera, renderer, scene, her, gabi: gabi.object, done, goTo, voice, stage, screen, progress,
     /** run the game forward without waiting for the screen */
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
   } })
-  say('say_walk')
-  setTimeout(() => title.classList.add('gone'), 4000)
+  note.textContent = 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
+  await screen.start()
+  title.classList.add('gone'); ready = true
+  void voice.say(done.length ? [nextPlace(done) ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk'])
+  // Everything for later is fetched now, quietly.
+  void voice.preload().then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}) })
 }
 start().catch(e => { console.error(e); note.textContent = 'מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. נַסִּי לִפְתֹּחַ שׁוּב.' })

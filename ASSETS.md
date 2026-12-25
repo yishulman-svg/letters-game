@@ -3,6 +3,8 @@
 |---|---|---|---|
 | Skeleton and movements of all people | [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg | CC0 1.0 |
 | Faces, hair and clothes; toy Jerusalem | `blender/people.py`, `blender/world.py` | This project | This project |
+| Story objects, lion, turtle, 3D letters | `src/world/things.ts`, `src/world/gabi.ts`; letter outlines from Rubik Bold | This project | This project; outlines SIL OFL 1.1 |
+| Voice (53 lines) | Computer voice made with Google Gemini TTS (voice Sulafat), supplied by the project owner; loudness evened by `tools/level-voice.py` | Project owner | Published with the owner's permission |
 | Rubik font | [@fontsource/rubik](https://www.npmjs.com/package/@fontsource/rubik) | The Rubik Project Authors | SIL OFL 1.1 |
 
 Original downloads live in `assets-src/` (not in git). To rebuild the models, clone the KayKit pack there and run

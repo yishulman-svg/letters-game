@@ -14,13 +14,13 @@ export function growColour(dt: number): void {
   pools.value.forEach((p, i) => { p.z = Math.min(goal[i], p.z + dt * SPEED * (goal[i] > FULL ? 4 : 1)) })
 }
 
-/** Where she is, so that leaves in front of her can melt away. */
-export const herAt = { value: new THREE.Vector3() }
+/** Where she is, so that leaves in front of her can melt away; w is how wide. */
+export const herAt = { value: new THREE.Vector4(0, 0, 0, 0.75) }
 export const SEE_THROUGH = /* glsl */`
-uniform vec3 uHer;
+uniform vec4 uHer;
 void seeThrough(vec3 p){
-  vec3 a=cameraPosition, d=uHer-a; float L=length(d); d/=L; float t=dot(p-a,d); if(t>L-.75) return;
-  float off=distance(p,a+d*t), hide=1.-smoothstep(.75,1.35,off);
+  vec3 a=cameraPosition, d=uHer.xyz-a; float L=length(d); d/=L; float t=dot(p-a,d); if(t>L-.75) return;
+  float off=distance(p,a+d*t), hide=1.-smoothstep(uHer.w,uHer.w+.6,off);
   if(hide>fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))) discard;
 }`
 
