@@ -54,7 +54,7 @@ These come from abstracts and search summaries, not full papers. Good guidance, 
 | פ ף | the wind that blew the dot away | **Montefiore windmill** |
 | ו | Vered's roses | the Rose Garden (גן הוורדים) |
 | צ | turtle and plate | Ein Yael |
-| ז ט ס ץ | new stories, locked until taught | chosen when we reach them |
+| ז ט ס ץ | new stories; last in the suggested order, open from the start | chosen when we reach them |
 
 The **Old City walls** frame the map. The **Kotel** is a calm place to visit, with no game, score or treats. The Temple Mount is not shown as a place to enter. Distances are shortened: it's a toy map, not a real one.
 
@@ -68,6 +68,7 @@ The **Old City walls** frame the map. The **Kotel** is a calm place to visit, wi
 **Parent page** (hold a button for 3 seconds): letters taught, which need practice, sound settings, reset.
 
 ## Content rules
+- The class timeline is inspiration only. Letters, order, vowel marks and words are chosen by what teaches best, and every letter is open from the start.
 - All text is Hebrew, right to left, feminine, with full nikud. All instructions are also spoken.
 - First version uses the "a" vowels (קמץ, פתח) and שווא, matching the site's words: אבא, חנה, בננה, נחל, מרק, ברק, דבש. Other vowels can be added as data.
 - Words use only letters already taught.
@@ -132,6 +133,9 @@ docs/superpowers/specs/2026-12-25-letter-world-design.md
 7. **Remaining letters** in class order, final forms, then ז ט ס ץ.
 8. **Envelopes, bingo, look-alike bridge, own corner, parent page, recording page.**
 9. **Polish** for speed and small screens. Each finished stage is pushed and goes live.
+10. **Handwritten letters (אותיות כתב):** reading and writing practice: match each print letter to its handwritten form, trace it in the taught direction, then read words in handwriting. Includes final forms.
+11. **All the vowel marks (כל הניקודים):** besides קמץ, פתח and שווא, add חיריק, צירי, סגול, חולם, קובוץ, שורוק and the חטפים: syllables, words and new recordings. Marks that sound the same (קמץ/פתח, צירי/סגול, קובוץ/שורוק) are never offered against each other in a sound question.
+    For stages 10 and 11, once the new words are final, write one recording file in the same format as before (exact names, text, pronunciation), including any earlier recording that needs redoing.
 
 ## Verification
 - **Automatic tests:** every word uses allowed letters; no sound-alike wrong answers; every spoken line has a file; every letter has a story, strokes and at least 3 objects; review timing is correct.

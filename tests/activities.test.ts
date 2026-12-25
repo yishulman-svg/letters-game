@@ -11,7 +11,7 @@ import same from '../src/content/same-sound.json'
 import { fileFor } from '../src/audio/voice'
 import { SCENES, WORD_PEOPLE, WORD_THINGS } from '../src/activities/stories'
 import { CAST } from '../src/world/cast'
-import { isOpen, ORDER } from '../src/content/order'
+import { ORDER } from '../src/content/order'
 import { FINALS, huntRound, KEYS, pieceSound, PLAYABLE, soundOf, sylText, textOf, THINGS, wordsToBuild, wordTiles } from '../src/activities/plan'
 import { smooth, STROKES, Tracer, type Pt } from '../src/activities/strokes'
 import { PLACES } from '../src/world/map'
@@ -53,8 +53,11 @@ describe('every playable letter', () => {
     if (id !== 'ץ') for (const t of things) expect(clusters(textOf(`obj_${t.id}`))[0].normalize('NFD'), t.id).toMatch(/[\u05B2\u05B7\u05B8]/)
   })
   it('writes and names the final forms', () => { for (const f of Object.values(FINALS)) { expect(STROKES[f.shape]).toBeDefined(); expect(textOf(f.name)).toContain('סוֹפִית') } })
-  it('keeps ז ט ס ץ closed until the rest are done', () => {
-    expect(isOpen('ז', ORDER.slice(0, 18))).toBe(false); expect(isOpen('ז', ORDER.slice(0, 19))).toBe(true); expect(isOpen('צ', [])).toBe(true)
+  it('works for every letter even when it is the very first one played', () => {
+    for (const id of ORDER) {
+      expect(huntRound(id).length, id).toBe(6)
+      for (const w of wordsToBuild([], id, {}, '2026-12-25')) expect(wordTiles(w.text, [id]).length, id).toBeGreaterThan(1)
+    }
   })
 })
 describe('sound hunt', () => {

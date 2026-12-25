@@ -5,7 +5,6 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { playPlace, type Actor, type World } from './activities/flow'
 import { Voice } from './audio/voice'
-import { isOpen } from './content/order'
 import { CAST } from './world/cast'
 import { emptyProgress, loadProgress, saveProgress } from './learning/store'
 import { Screen } from './ui/screen'
@@ -159,7 +158,7 @@ async function start() {
     if (choosing) return closeMap()
     if (!ready || lesson) return
     choosing = true; keys.clear(); path = []; const next = nextPlace(done)
-    screen.letters(PLACES.map(p => ({ id: p.id, tint: p.tint, state: done.includes(p.id) ? 'done' : p === next ? 'next' : isOpen(p.id, done) ? 'open' : 'closed' })), id => { closeMap(); void travel(PLACES.find(p => p.id === id)!) })
+    screen.letters(PLACES.map(p => ({ id: p.id, tint: p.tint, state: done.includes(p.id) ? 'done' : p === next ? 'next' : 'open' })), id => { closeMap(); void travel(PLACES.find(p => p.id === id)!) })
     void voice.say(['say_map'])
   }
   async function travel(place: Place) {
@@ -209,11 +208,11 @@ async function start() {
       her.rotation.y = turn(her.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * 12))
       if (!moved) { moved = true }
     } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, 0, 1 - Math.exp(-dt * 8))
-    const here = placeAt(p.x, p.z), open = !!here && isOpen(here.id, done)
+    const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
     const resting = ready && !lesson && !walking && !path.length
-    if (here && open && !choosing && resting && !done.includes(here.id) && here !== left) void arrive(here)
-    screen.offer(here && open && resting && !lesson && !choosing ? here.id : null)
+    if (here && !choosing && resting && !done.includes(here.id) && here !== left) void arrive(here)
+    screen.offer(here && resting && !lesson && !choosing ? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
     const g = gabi.object.position, next = nextPlace(done)
@@ -252,7 +251,6 @@ async function start() {
     for (const s of signs) {
       const place = s.userData.place, isNext = place === next, near = placeAt(p.x, p.z) === place
       // A sign standing between the camera and her steps aside.
-      s.visible = isOpen(place.id, done)
       const a = camera.position, ax = p.x - a.x, ay = 1.2 - a.y, az = p.z - a.z, L2 = ax * ax + ay * ay + az * az
       const k = ((s.position.x - a.x) * ax + (s.position.y - a.y) * ay + (s.position.z - a.z) * az) / L2
       const off = Math.hypot(a.x + ax * k - s.position.x, a.y + ay * k - s.position.y, a.z + az * k - s.position.z)
