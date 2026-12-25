@@ -16,13 +16,14 @@ const ICON: Record<string, string> = {
   bridge: '<path d="M2 17h20" stroke="#8a5230" stroke-width="2.6" stroke-linecap="round"/><path d="M2 8q10 9 20 0M6 11v6M10 13v4M14 13v4M18 11v6" fill="none" stroke="#19b5a5" stroke-width="1.8"/>',
   candles: '<path d="M3 17h18M12 17v4M8 21h8" stroke="#d9a520" stroke-width="2.2" stroke-linecap="round"/><path d="M5 17v-6M8.5 17v-6M12 17V8M15.5 17v-6M19 17v-6" stroke="#3f7df5" stroke-width="2"/><g fill="#ffb52e"><circle cx="5" cy="8.5" r="1.5"/><circle cx="8.5" cy="8.5" r="1.5"/><circle cx="12" cy="5.5" r="1.7"/><circle cx="15.5" cy="8.5" r="1.5"/><circle cx="19" cy="8.5" r="1.5"/></g>',
   corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
+  help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   story: '<path d="M12 7c-2-1.6-4.6-2-8-2v12.5c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   trace: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   hunt: '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
   build: '<rect x="3.5" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>',
 }
-const svg = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`
+export const svg = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`
 export type Step = 'story' | 'trace' | 'hunt' | 'build'
 const STEPS: [Step, string][] = [['story', 'סיפור'], ['trace', 'כתיבה'], ['hunt', 'ציד צלילים'], ['build', 'קוראות']]
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
@@ -46,6 +47,8 @@ export class Screen {
   private high = button('round', 'מבט מלמעלה', svg('top'), this.nav)
   private spin = button('round', 'לסובב', svg('turn'), this.nav)
   private north = button('round', 'לחזור למבט הרגיל', svg('compass'), this.nav)
+  private ask = button('round', 'איך משחקים?', svg('help'), this.nav)
+  onHelp = () => {}
   onTop = () => {}
   onTurn = () => {}
   onStraight = () => {}
@@ -56,7 +59,7 @@ export class Screen {
   constructor() {
     this.high.onclick = () => this.onTop(); this.spin.onclick = () => this.onTurn(); this.north.onclick = () => this.onStraight(); this.nav.hidden = true
     this.bar.hidden = this.card.hidden = this.again.hidden = true
-    this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap()
+    this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap(); this.ask.onclick = () => this.onHelp()
   }
   /** The buttons for looking around. The needle always shows where north is. */
   looking(show: boolean, top: boolean, turned: boolean, yaw: number) {
@@ -68,10 +71,10 @@ export class Screen {
   tint(c: string) { this.root.style.setProperty('--tint', c) }
 
   /** The first tap also lets the browser play sound. */
-  start(): Promise<void> {
-    const b = button('start', 'בואי נשחק', svg('play'), this.root)
+  start(): Promise<'play' | 'help'> {
+    const b = button('start', 'בואי נשחק', svg('play'), this.root), how = button('how', 'איך משחקים?', `${svg('help')}<span>אֵיךְ מְשַׂחֲקִים?</span>`, this.root)
     b.focus()
-    return new Promise(done => { b.onclick = () => { b.remove(); this.bar.hidden = false; this.activity(null); done() } })
+    return new Promise(done => { const go = (x: 'play' | 'help') => { b.remove(); how.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help') })
   }
   /** `plan` = the steps of this lesson, when it does not have all four. */
   activity(step: Step | null, plan: Step[] = STEPS.map(s => s[0])) {

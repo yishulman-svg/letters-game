@@ -14,6 +14,7 @@ import { giftsFor, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/le
 import { emptyProgress, Keeper, KEY, loadProgress, saveProgress } from './learning/store'
 import { ALEFBET } from './content/order'
 import { MARKS, wear } from './content/vowels'
+import { guide } from './ui/guide'
 import { parentPage } from './ui/parents'
 import { Screen, type Stop, type Tab } from './ui/screen'
 import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
@@ -240,7 +241,16 @@ async function start() {
   screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && !lesson && !travelling) void arrive(p) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
-  const closeMap = () => { choosing = false; screen.clear() }
+  let endGuide: (() => void) | null = null
+  const closeMap = () => { const end = endGuide; endGuide = null; choosing = false; screen.clear(); end?.() }
+  /** How to play and what can be chosen: before the first game, and whenever she asks. */
+  const HELPED = 'letters-game-help'
+  const openGuide = (hello = false): Promise<void> => new Promise(done => {
+    choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
+    const stop = guide(screen.page('guide'), voice, closeMap, hello)
+    endGuide = () => { stop(); try { storage?.setItem(HELPED, '1') } catch { /* it opens again next time */ } done() }
+  })
+  screen.onHelp = () => { if (free()) void openGuide().then(() => { if (free()) void voice.say(['say_next']) }) }
   const openMap = (tab: Tab, speak = true) => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
     const next = ahead(), abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
@@ -410,10 +420,13 @@ async function start() {
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera) },
   } })
   note.textContent = 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
-  await screen.start()
+  const first = (() => { try { return !storage?.getItem(HELPED) } catch { return true } })(), how = await screen.start()
   voice.unlock(); title.classList.add('gone'); ready = true
-  void voice.say(done.length ? [ahead() ? 'say_next' : 'say_walk'] : ['say_hello', 'say_walk', 'say_turn'])
   // Everything for later is fetched now, quietly.
   void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}) })
+  if (how === 'help' || first) {
+    await openGuide(!done.length)
+    if (free()) void voice.say(['say_next'])
+  } else void voice.say([ahead() ? 'say_next' : 'say_walk'])
 }
 start().catch(e => { console.error(e); note.textContent = 'מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. נַסִּי לִפְתֹּחַ שׁוּב.' })
