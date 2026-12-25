@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
+import { FADED, herAt, pools, SEE_THROUGH } from './colour'
 
 /** Painted surfaces, computed on the graphics card so they stay sharp at every resolution. */
 const KIND: Record<string, number> = {
@@ -66,7 +67,7 @@ vec3 painted(vec3 col){
   return col;
 }`
 
-export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean }
+export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean; /** never lost its colour */ always?: boolean }
 
 export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
   const cache = new Map<string, THREE.MeshStandardMaterial>()
@@ -87,16 +88,21 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
     const flowers = o.flowers === base.name
     const m = new THREE.MeshStandardMaterial({ name: base.name, color: base.color, roughness: kind === 8 ? 0.6 : 0.88 })
     if (base.name === 'gold' || base.name === 'metal') { m.metalness = 0.35; m.roughness = 0.38 }
+    const melts = !o.animated && !o.always && (!!o.roof || [PLAIN, 4, 6].includes(kind))
+    const fades = !o.animated && !o.always
     m.onBeforeCompile = s => {
+      s.uniforms.uPools = pools; s.uniforms.uHer = herAt
       s.uniforms.uAxis = { value: new THREE.Vector3(...(o.axis ?? [0, 0]), o.axis ? 1 : 0) }
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.animated ? 'vP=position; vN=normal;' : 'vP=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(mat3(modelMatrix)*normal);'}`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\n${GLSL}`)
+        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\n${GLSL}\n${fades ? FADED : ''}\n${melts ? SEE_THROUGH : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+          ${melts ? 'seeThrough(vP);' : ''}
           diffuseColor.rgb = painted(diffuseColor.rgb);
-          ${o.animated ? '' : 'diffuseColor.rgb *= mix(vec3(.74,.72,.82), vec3(1.), smoothstep(-.05, 1.1, vP.y + step(.8, vN.y)*2.));'}`)
+          ${o.animated ? '' : 'diffuseColor.rgb *= mix(vec3(.74,.72,.82), vec3(1.), smoothstep(-.05, 1.1, vP.y + step(.8, vN.y)*2.));'}
+          ${fades ? 'diffuseColor.rgb = faded(diffuseColor.rgb, vP);' : ''}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1);
             vec3 g=sign(det)*(clamp(dFdx(gH),-.02,.02)*r1+clamp(dFdy(gH),-.02,.02)*r2); normal=normalize(abs(det)*normal-g*1.4); }`)
@@ -104,7 +110,7 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
           { float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.); outgoingLight+=rim*diffuseColor.rgb*vec3(1.,.86,.7)*.38; }
           #include <opaque_fragment>`)
     }
-    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}`
+    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}${fades}${melts}`
     return m
   }
 }
@@ -164,11 +170,12 @@ export function growLeaves(root: THREE.Object3D, perUnitArea: number, time: { va
     const count = Math.min(16000, Math.round(area * perUnitArea))
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 })
     mat.onBeforeCompile = s => {
-      s.uniforms.uT = time
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec3 aN; varying vec3 vLeafN;')
+      s.uniforms.uT = time; s.uniforms.uPools = pools; s.uniforms.uHer = herAt
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec3 aN; varying vec3 vLeafN; varying vec3 vAt;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vLeafN=normalize((viewMatrix*vec4(aN,0.)).xyz); vec3 at=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; transformed.x+=position.y*.3*sin(uT*1.8+at.x*2.+at.y*3.);`)
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafN;')
+          vLeafN=normalize((viewMatrix*vec4(aN,0.)).xyz); vec3 at=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vAt=at; transformed.x+=position.y*.3*sin(uT*1.8+at.x*2.+at.y*3.);`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLeafN; varying vec3 vAt;\n${FADED}\n${SEE_THROUGH}`)
+        .replace('#include <color_fragment>', '#include <color_fragment>\nseeThrough(vAt);diffuseColor.rgb=faded(diffuseColor.rgb,vAt);')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vLeafN);')
     }
     const mesh = new THREE.InstancedMesh(leaf.clone(), mat, count)
@@ -200,12 +207,12 @@ export function makeGrass(count: number, free: (x: number, z: number) => boolean
   blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array(5).fill([0, 1, 0]).flat(), 3))
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 })
   mat.onBeforeCompile = s => {
-    s.uniforms.uT = time
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTip;')
+    s.uniforms.uT = time; s.uniforms.uPools = pools
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTip; varying vec3 vAt;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vTip=position.y/.34; vec2 w=(instanceMatrix*vec4(0.,0.,0.,1.)).xz; transformed.x+=vTip*vTip*.09*sin(uT*1.6+w.x*.7+w.y*.5);`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=mix(.62,1.22,vTip);')
+        vTip=position.y/.34; vec2 w=(instanceMatrix*vec4(0.,0.,0.,1.)).xz; vAt=vec3(w.x,0.,w.y); transformed.x+=vTip*vTip*.09*sin(uT*1.6+w.x*.7+w.y*.5);`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vTip; varying vec3 vAt;\n${FADED}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=faded(diffuseColor.rgb*mix(.62,1.22,vTip),vAt);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);')
   }
   const mesh = new THREE.InstancedMesh(blade, mat, count)

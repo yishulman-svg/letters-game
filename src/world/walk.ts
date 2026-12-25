@@ -1,0 +1,91 @@
+import { BOXES, EDGE, ROUNDS, type Point } from './map'
+
+const BODY = 0.42, STEP = 0.5, MIN_X = -26, MIN_Z = -28, N = 106
+
+export function blocked(x: number, z: number): boolean {
+  if (Math.hypot(x - EDGE.x, z - EDGE.z) > EDGE.r) return true
+  for (const [a, b, c, d] of BOXES) if (x > a - BODY && x < c + BODY && z > b - BODY && z < d + BODY) return true
+  for (const [a, b, r] of ROUNDS) if (Math.hypot(x - a, z - b) < r + BODY) return true
+  return false
+}
+const at = (i: number): Point => [MIN_X + (i % N) * STEP, MIN_Z + Math.floor(i / N) * STEP]
+const lineClear = (a: Point, b: Point): boolean => {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.08))
+  for (let i = 0; i <= n; i++) if (blocked(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)) return false
+  return true
+}
+
+/** Grid points she can really get to from the square, so no pocket behind a wall counts as free. */
+const OPEN: Uint8Array = (() => {
+  const seen = new Uint8Array(N * N), start = Math.round(-MIN_Z / STEP) * N + Math.round(-MIN_X / STEP), queue = [start]
+  seen[start] = 1
+  for (let i = queue.pop(); i !== undefined; i = queue.pop()) for (const j of [i - 1, i + 1, i - N, i + N]) {
+    if (j < 0 || j >= N * N || seen[j] || !lineClear(at(i), at(j))) continue
+    seen[j] = 1; queue.push(j)
+  }
+  return seen
+})()
+function nearestNode(p: Point, visible: boolean): number {
+  let best = -1, bd = Infinity
+  for (let i = 0; i < N * N; i++) if (OPEN[i]) {
+    const q = at(i), d = Math.hypot(q[0] - p[0], q[1] - p[1])
+    if (d < bd && (!visible || d > 1.5 || lineClear(p, q))) { bd = d; best = i }
+  }
+  return best
+}
+export const nearestFree = (x: number, z: number): Point => at(nearestNode([x, z], false))
+
+/** Corner points from `from` to the reachable point closest to `to`. */
+export function route(from: Point, to: Point): Point[] {
+  const inside = !blocked(...to), end = nearestNode(to, inside)
+  const goal: Point = inside && lineClear(at(end), to) ? to : at(end)
+  const lead: Point[] = blocked(...from) ? [nearestFree(...from)] : []
+  const start = lead[0] ?? from
+  if (lineClear(start, goal)) return [...lead, goal]
+  const s = nearestNode(start, true), cost = new Float32Array(N * N).fill(Infinity), prev = new Int32Array(N * N).fill(-1), shut = new Uint8Array(N * N)
+  const [gx, gz] = at(end), h = (i: number) => { const q = at(i); return Math.hypot(q[0] - gx, q[1] - gz) }
+  const heap: [number, number][] = []
+  const push = (e: [number, number]) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
+  const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; for (let i = 0; ;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c } } return top }
+  cost[s] = 0; push([h(s), s])
+  while (heap.length) {
+    const i = pop()[1]
+    if (i === end) break
+    if (shut[i]) continue
+    shut[i] = 1
+    for (const j of [i - 1, i + 1, i - N, i + N]) {
+      if (!OPEN[j] || shut[j]) continue
+      const c = cost[i] + STEP
+      if (c < cost[j] && lineClear(at(i), at(j))) { cost[j] = c; prev[j] = i; push([c + h(j), j]) }
+    }
+  }
+  const nodes: Point[] = [goal]
+  for (let i = end; i !== -1; i = prev[i]) nodes.push(at(i))
+  nodes.reverse()
+  const out: Point[] = []
+  for (let here = start, k = 0; k < nodes.length;) {
+    let far = k
+    for (let j = nodes.length - 1; j > k; j--) if (lineClear(here, nodes[j])) { far = j; break }
+    here = nodes[far]; out.push(here); k = far + 1
+  }
+  return [...lead, ...out]
+}
+
+/** Keyboard step: keeps moving along a wall instead of sticking to it. */
+export function slide([x, z]: Point, dx: number, dz: number): Point {
+  if (!blocked(x + dx, z + dz)) return [x + dx, z + dz]
+  if (!blocked(x + dx, z)) return [x + dx, z]
+  if (!blocked(x, z + dz)) return [x, z + dz]
+  return [x, z]
+}
+
+export const CAMERA = { back: 8.6, up: 4.3 }
+/** 0 = low storybook view; 1 = high view, because something tall stands between her and the camera. */
+export function cameraLift(x: number, z: number): number {
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const pz = z + CAMERA.back * t, y = 1.2 + (CAMERA.up - 1.2) * t
+    for (const [a, b, c, d, h] of BOXES) if (y < h && x > a - 0.6 && x < c + 0.6 && pz > b && pz < d) return 1
+    for (const [a, b, r, h] of ROUNDS) if (y < h && Math.hypot(x - a, pz - b) < r + 0.5) return 1
+  }
+  return 0
+}

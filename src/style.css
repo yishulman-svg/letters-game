@@ -4,3 +4,6 @@ html, body { height: 100%; overflow: hidden; background: #a9dcff; font-family: R
 main { position: fixed; inset: 0; padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; pointer-events: none }
 h1 { font-size: clamp(38px, 8vw, 84px); font-weight: 700; line-height: 1.35; color: #fff; text-shadow: 0 3px 0 #7c4dff, 0 6px 18px #2b214066 }
 p { font-size: clamp(20px, 3vw, 28px); font-weight: 500; line-height: 1.5; background: #fffdf7; border-radius: 20px; padding: 8px 24px }
+h1 { transition: opacity .8s }
+h1.gone { opacity: 0 }
+@media (prefers-reduced-motion: reduce) { h1 { transition: none } }
