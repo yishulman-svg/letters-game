@@ -5,11 +5,18 @@ import type { Place, Point } from './map'
 const WHO: Record<string, string> = { ב: 'tamar', א: 'ahuva', ל: 'racheli', ח: 'chana', ה: 'neighbour', נ: 'nachman', ק: 'karin', ש: 'gad', ר: 'dan', מ: 'malki', ת: 'yaakov', י: 'chanan', כ: 'savta', ד: 'dan', ג: 'gad', ע: 'malki', פ: 'tamar', ו: 'vered', צ: 'yaakov', ז: 'nachman', ט: 'racheli', ס: 'savta', ץ: 'chanan' }
 const OTHERS = ['malki', 'savta', 'chana', 'yaakov', 'karin', 'dan']
 export const residentOf = (id: string, i = 0): string => WHO[id] ?? OTHERS[i % OTHERS.length]
+export const WHO_NAMES = Object.values(WHO)
 const NEAR = 17, FAR = 21, WALK = 1.15
 interface Resident { place: Place; actor: Actor | null; size: number; leaving: boolean; path: Point[]; rest: number; home: [Point, Point]; at: number; greeted: boolean; wave: number }
 
 /** People who live in the coloured places. Only the few nearest to her are there at any moment. */
 export class Residents {
+  /** Who stands closest to her and is ready to talk. */
+  nearest([x, z]: Point, within: number, places: Place[]): { name: string; object: Actor['object'] } | null {
+    let best: { name: string; object: Actor['object'] } | null = null
+    for (const r of this.here.values()) if (r.actor && !r.leaving && r.size > 0.9) { const p = r.actor.object.position, d = Math.hypot(p.x - x, p.z - z); if (d < within) { within = d; best = { name: residentOf(r.place.id, places.indexOf(r.place)), object: r.actor.object } } }
+    return best
+  }
   private here = new Map<string, Resident>()
   private think = 0
   constructor(private load: (name: string) => Promise<Actor>, private add: (o: Actor['object']) => void) {}

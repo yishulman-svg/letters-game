@@ -24,7 +24,7 @@ export interface World {
   /** she walks straight there, also during a lesson */
   walk(p: Point, signal: AbortSignal): Promise<void>
 }
-export interface Setting { world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; /** where she stands */ at: Point }
+export interface Setting { world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; /** where she stands */ at: Point; /** what she told the people of the village */ about?: { fruit?: string; age?: number } }
 export class Left extends Error {}
 export const ease = (k: number) => k * k * (3 - 2 * k)
 export const bounce = (k: number) => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2

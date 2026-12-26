@@ -64,7 +64,7 @@ const points = (count: number, uniforms: Record<string, THREE.IUniform>, vertexS
 }
 const WRAP = `vec3 near(vec3 q, vec3 size){ return mod(q-uAt+size*.5,size)-size*.5+uAt; }`
 
-export interface Life { object: THREE.Group; /** `at`: where she is. `amount`: 0 nothing, 1 everything */ step(at: THREE.Vector3, amount: number, calm: boolean): void; /** sparkles rise from here */ burst(x: number, y: number, z: number, tint: string, wide?: number): void; kites(show: boolean): void; /** lanterns that rise into the evening sky, 0 to 1 */ rise: { value: number }; /** a strong wind, 0 to 1 */ gust: { value: number } }
+export interface Life { object: THREE.Group; /** `at`: where she is. `amount`: 0 nothing, 1 everything */ step(at: THREE.Vector3, amount: number, calm: boolean): void; /** sparkles rise from here */ burst(x: number, y: number, z: number, tint: string, wide?: number): void; kites(show: boolean): void; /** the kite of סוּפוֹנִית, in the colour she likes */ kiteColour(c?: string): void; /** lanterns that rise into the evening sky, 0 to 1 */ rise: { value: number }; /** a strong wind, 0 to 1 */ gust: { value: number } }
 export function makeLife(time: Time, tall: () => number): Life {
   const g = new THREE.Group(), uAt = { value: new THREE.Vector3() }, uPx = { value: 700 }, uGust = { value: 0 }, uRise = { value: 0 }, base = { uT: time, uAir: air, uAt, uPx, uGust, uPools: pools }
   const birds = flyers(11, time, `void fly(vec4 s, out vec3 p, out vec3 d, out float size, out float beat){ float r=17.+s.x*3., a=-uT*.17-s.y*.55, y=11.5+s.z*2.2+sin(uT*.5+s.w*6.)*.5; vec2 c=vec2(sin(uT*.021)*8.,uAt.z*.6-6.+cos(uT*.017)*6.);
@@ -108,6 +108,7 @@ export function makeLife(time: Time, tall: () => number): Life {
     object: g, rise: uRise, gust: uGust,
     burst(x, y, z, tint, wide = 1) { uFrom.value.set(x, y, z); uStart.value = time.value; uTint.value.set(tint); uWide.value = wide },
     kites(show) { kite.visible = show },
+    kiteColour(c) { kite.setColorAt(2, new THREE.Color(c ?? KITES[2])); kite.instanceColor!.needsUpdate = true },
     step(at, amount, calm) {
       const t = time.value, dark = air.value.y; uAt.value.copy(at); uPx.value = tall()
       const move = !calm; birds.visible = move && amount > 0.2 && dark < 0.95; butterflies.visible = move && amount > 0.4 && dark < 0.6; petals.visible = move && amount > 0.6; flies.visible = move && amount > 0.4 && dark > 0.05; sparks.visible = move && t - uStart.value < 4; sky.visible = uRise.value > 0.01

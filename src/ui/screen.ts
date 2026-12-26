@@ -22,6 +22,7 @@ const ICON: Record<string, string> = {
   nenvelopes: '<rect x="2" y="5" width="20" height="14" rx="2.500" fill="#ffe0b0"/><path d="M3 6.500l9 7 9-7" fill="none" stroke="#ff8a1f" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.500" r="5" fill="#ff8a1f"/><path d="M12 11v5M9.500 13.500h5" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>',
   corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
   help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
+  heart: '<path d="M12 20.500C3 14 2.500 8.500 5.500 6c2.500-2 5.300-.8 6.500 1.700C13.200 5.200 16 4 18.500 6c3 2.500 2.500 8-6.500 14.500z" fill="#e8407f"/>',
   flag: '<path d="M6 21.500V3" stroke="#8a5230" stroke-width="2.200" stroke-linecap="round"/><path d="M6 3.500c4-2 7 2 13 .3-1.600 2.700-1.600 5 0 7.700-6 1.700-9-2.300-13-.3z" fill="#e8407f"/>',
   books: '<path d="M3 5.500c3.500-.8 6.500-.3 9 1.600v13c-2.500-1.900-5.500-2.400-9-1.600z" fill="#19b5a5"/><path d="M21 5.500c-3.500-.8-6.500-.3-9 1.600v13c2.500-1.900 5.500-2.400 9-1.600z" fill="#ff8a1f"/>',
   film: '<rect x="2.500" y="4.500" width="19" height="15" rx="3.500" fill="#5b6bd6"/><path d="M10 8.500v7l6-3.500z" fill="#fff"/>',
@@ -103,7 +104,7 @@ export class Screen {
   /** `plan` = the steps of this lesson, when it does not have all four. */
   activity(step: Step | null, plan: Step[] = ['story', 'trace', 'hunt', 'build']) {
     const list = STEPS.filter(s => plan.includes(s[0])), at = list.findIndex(s => s[0] === step)
-    this.steps.hidden = this.close.hidden = !step; this.map.hidden = !!step
+    this.steps.hidden = !step || !list.length; this.close.hidden = !step; this.map.hidden = !!step
     this.steps.replaceChildren(...list.map(([, name]) => { const d = el('span', 'step'); d.title = name; return d }))
     ;[...this.steps.children].forEach((d, i) => { d.innerHTML = svg(list[i][0]); d.className = 'step' + (i < at ? ' past' : i === at ? ' now' : '') })
     if (!step) this.clear()
@@ -166,11 +167,19 @@ export class Screen {
   /** An empty card for a lesson. */
   open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass); return this.card }
   private pass: HTMLButtonElement | null = null
+  private bubble: HTMLButtonElement | null = null
+  /** Somebody would like to say something. It floats over their head and never stands in the way; `null` takes it away. */
+  wonder(kind: 'ask' | 'know' | null, who = '', then = () => {}) {
+    this.bubble?.remove(); this.bubble = null; if (!kind) return
+    const b = this.bubble = button(`bubble ${kind}`, kind === 'ask' ? `${who} רוצה לשאול אותך משהו` : `${who} רוצה לספר לך משהו`, kind === 'ask' ? '<b>?</b>' : svg('heart'), this.root); b.onclick = then
+  }
+  /** Where the bubble floats, in points of the screen. It keeps clear of the buttons above and the words below. */
+  float(x: number, y: number) { if (this.bubble) this.bubble.style.transform = `translate(${Math.round(Math.max(86, Math.min(innerWidth - 86, x)))}px, ${Math.round(Math.max(150, Math.min(innerHeight - 130, y)))}px) translate(-50%, -100%)` }
   /** During an explanation: a button on the card to go on without it. It stays there when the card changes. */
-  skip(then: (() => void) | null) {
+  skip(then: (() => void) | null, label = 'לדלג על ההסבר') {
     const alone = this.card.classList.contains('pass'); this.pass?.remove(); this.pass = null
     if (!then) { if (alone) this.clear(); return }
-    const b = this.pass = button('pass-on', 'לדלג על ההסבר', `<b>לְדַלֵּג</b>${svg('skip')}`); b.onclick = then
+    const b = this.pass = button('pass-on', label, `<b>לְדַלֵּג</b>${svg('skip')}`); b.onclick = then
     if (this.card.hidden) this.open('sums pass'); else this.card.append(b)
   }
 
@@ -317,10 +326,15 @@ export class Screen {
     })
   }
   /** The journey of the day: three stops on a path. The bright one is next. */
-  trail(stops: { icon: string; label: string; tint: string }[], at: number, go: () => void) {
-    const c = this.page('trail'); el('h2', '', c).textContent = 'הַמַּסָּע שֶׁל הַיּוֹם'
+  trail(stops: { icon: string; label: string; tint: string }[], at: number, go: () => void, name?: string) {
+    const c = this.page('trail'); el('h2', '', c).textContent = name ? `הַמַּסָּע שֶׁל ${name}` : 'הַמַּסָּע שֶׁל הַיּוֹם'
     const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', s.tint) })
     const b = button('play go', 'לצאת לדרך', `${svg('next')}<b>בּוֹאִי!</b>`, c); b.onclick = go; b.focus({ preventScroll: true })
+  }
+  /** What somebody remembers about her: a picture, a colour, or a word. */
+  known({ text, picture, tint }: { text?: string; picture?: string; tint?: string }) {
+    const c = this.open('known'); el('span', 'heart', c, svg('heart'))
+    if (picture) (el('img', '', c) as HTMLImageElement).src = picture; else if (tint) el('i', '', c).style.background = tint; else el('strong', '', c).textContent = text ?? ''
   }
   light(i: number) { [...this.card.querySelectorAll('.slot')].forEach((s, n) => s.classList.toggle('lit', n === i || i < 0)) }
   word(text: string, script = false) { const c = this.open('word'); el('strong', '', c).textContent = text; if (script) el('strong', 'ktav', c).textContent = strip(text) }

@@ -18,6 +18,7 @@ const STEPS: Step[][] = [['story', 'do', 'solve', 'trace'], ['story', 'solve', '
 const told = new Map<string, string>()
 
 /** One stall: a story, moving and counting, exercises, and writing. Ends quietly if she leaves. True when it is the first time. */
+const FRUIT = ['tapuach', 'banana', 'tut', 'avatiach', 'tapuz', 'agas']
 export async function playStall(setting: Setting, place: Place, level: number, colour: () => void): Promise<boolean> {
   const { world, voice, screen, progress, save, signal } = setting, stall = STALLS.find(s => s.id === place.id)!, steps = STEPS[level - 1]
   warmUp(); const tools = craft(setting), { add, every, check, wait, say, explain, scene, skipped, attempt, strike, today } = tools
@@ -139,7 +140,9 @@ export async function playStall(setting: Setting, place: Place, level: number, c
   try {
     screen.tint(place.tint); world.gabiAt([place.stand[0] - 1.2, place.stand[1] + 1.4])
     const tale = pick(stall.tales.filter(x => x.line !== told.get(stall.id))); told.set(stall.id, tale.line)
-    const counting = tale.task.kind === 'count', used = [itemOf(tale.task)], things = mixed(stall.things)
+    const counting = tale.task.kind === 'count', used = [itemOf(tale.task)], { fruit, age } = setting.about ?? {}, things = mixed(stall.things)
+    // The fruit she likes comes first, where fruit is counted one by one.
+    if (fruit && FRUIT.includes(fruit) && ['apples', 'baskets'].includes(stall.id)) things.splice(0, things.length, fruit, ...things.filter(t => t !== fruit))
     const some = (n: number) => { const ts = tasks(stall.id, level, n, progress, today, Math.random, used); used.push(...ts.map(itemOf)); return ts }
     screen.activity('story', steps); world.gabiAt([setting.at[0] - 2.9, setting.at[1] + 0.7])
     await scene(t => tell(tale, stall.id, { ...tools, ...t, chime: n => voice.chime(n), signal, at: setting.at })); strike()
@@ -155,6 +158,8 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     screen.activity('solve', steps); let last = opening.answer, again = !opening.looked
     // The five apples have only five numbers: when all were used, they come round again.
     let list = some(level === 1 ? 2 : 4); if (list.length < 2) list = tasks(stall.id, level, 3, progress, today)
+    // Her own age, once in a while, among the others.
+    if (age && list.length > 2 && !list.some(t => t.a === age || t.b === age)) { const mine = tasks(stall.id, level, 30, progress, today, Math.random, used).find(t => (t.a === age || t.b === age) && t.kind !== 'order' && !list.some(x => itemOf(x) === itemOf(t))); if (mine) { list[list.length - 1] = mine; used.push(itemOf(mine)) } }
     // Now and then both sides are the same.
     if (level === 3 && Math.random() < 0.6 && !list.some(t => t.kind === 'compare' && t.a === t.b)) { const i = list.findIndex(t => t.kind === 'compare' && !progress.items[itemOf(t)]); if (i >= 0) list[i] = { ...list[i], b: list[i].a, ask: 'sign' } }
     for (let i = 0; i < list.length; i++) {

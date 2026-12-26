@@ -1,5 +1,6 @@
 import { NUMBER_LINES } from '../numbers/content'
 import { STORY_LINES } from './story-lines'
+import { TALK_LINES } from './talks'
 import { MARKS, SYLLABLES, VOWEL_WORDS } from './vowels'
 import { WORDS } from './words'
 /** Every spoken line in the game. The file name is `<id>.mp3`. The recording sheet is generated from this list. */
@@ -161,6 +162,7 @@ export const LINES: Line[] = [
   ...G('הפינה שלה', [
     ['say_corner', 'זֹאת הַפִּנָּה שֶׁלָּךְ. כָּל שָׁלוֹשׁ אוֹתִיּוֹת מְבִיאוֹת מַתָּנָה.'], ['say_gift', 'מַתָּנָה חֲדָשָׁה מְחַכָּה לָךְ בַּפִּנָּה שֶׁלָּךְ!'],
   ]),
+  ...G('שיחות', TALK_LINES),
   ...NUMBER_LINES.flatMap(([group, rows]) => G(group, rows)),
   ...STORY_LINES.flatMap(([group, rows]) => G(group, rows)),
 ]

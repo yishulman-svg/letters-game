@@ -6,6 +6,8 @@ import { plainWord } from '../activities/games'
 import { LEVELS, starsOf } from '../learning/levels'
 import { isMastered } from '../learning/mastery'
 import { strip } from '../learning/hebrew'
+import { isWord, type About } from '../learning/about'
+import { meaning, plainAnswer, TOPIC_NAMES } from '../content/talks'
 import { LEVEL_NAMES, OPEN, STALLS } from '../numbers/content'
 import { sorted } from '../numbers/rounds'
 import { starsAt, taskOf, written } from '../numbers/plan'
@@ -44,8 +46,39 @@ export function atHome(p: Progress): string[] {
   return out
 }
 
+/** What she told the people of the village: a parent sees it, can put it right and can erase it. */
+function knows(box: HTMLElement, about: About, save: () => void) {
+  const draw = () => {
+    box.replaceChildren(); node('h3', 'מה הדמויות יודעות', box)
+    const topics = (Object.keys(TOPIC_NAMES) as (keyof typeof TOPIC_NAMES)[]).filter(t => about[t] !== undefined)
+    node('p', topics.length ? 'הדמויות שואלות שאלות קצרות וזוכרות את התשובות. אפשר לתקן או למחוק כל תשובה. מה שלומה היום לא נשמר.' : 'הדמויות שואלות שאלות קצרות, למשל ״איך קוראים לך?״. התשובות יופיעו כאן. עוד אין תשובות.', box, 'small')
+    for (const t of topics) {
+      const row = node('div', '', box, 'known-row'), label = node('label', TOPIC_NAMES[t], row), input = node('input', '', label), number = t === 'age' || t === 'apples', drop = node('button', 'למחוק', row, 'plain'); drop.type = 'button'; drop.setAttribute('aria-label', `למחוק: ${TOPIC_NAMES[t]}`)
+      const value = () => t === 'name' || t === 'letter' || number ? String(about[t]) : plainAnswer(t, about[t]!)
+      input.type = 'text'; input.autocomplete = 'off'; input.value = value(); if (number) input.inputMode = 'numeric'
+      input.onchange = () => {
+        const x = strip(input.value).trim().replace(/\s+/g, ' '), n = Number(x), ok = number ? /^\d$/.test(x) && n >= (t === 'age' ? 3 : 1) : t === 'letter' ? /^[א-ת]$/.test(x) : isWord(x)
+        input.setAttribute('aria-invalid', String(!ok)); row.querySelector('.warn')?.remove(); if (!ok) { node('p', number ? `ספרה אחת, מ־${t === 'age' ? 3 : 1} עד 9.` : t === 'letter' ? 'אות אחת.' : 'עד 12 אותיות בעברית.', row, 'warn'); return }
+        if (x === value()) return
+        if (t === 'age' || t === 'apples') about[t] = n; else if (t === 'name') { about.name = x; delete about.ink } else if (t === 'letter') about.letter = x; else about[t] = meaning(t, x)
+        save()
+      }
+      drop.onclick = () => { delete about[t]; if (t === 'name') delete about.ink; save(); draw() }
+    }
+    if (!topics.length) return
+    node('p', 'ילדה אחרת משחקת במכשיר הזה? אפשר למחוק את כל התשובות ולהשאיר את ההתקדמות.', box, 'small')
+    const other = node('button', 'ילדה אחרת משחקת', box, 'plain'); other.type = 'button'
+    other.onclick = () => { // asked once more, because it cannot be brought back
+      other.remove(); node('p', 'השם וכל התשובות יימחקו מהמכשיר, ואי אפשר יהיה לשחזר אותם. ההתקדמות תישאר. למחוק?', box)
+      const no = node('button', 'לא, לשמור', box, 'plain main'), yes = node('button', 'כן, למחוק', box, 'plain'); no.type = yes.type = 'button'; no.onclick = draw; no.focus()
+      yes.onclick = () => { for (const k of Object.keys(about)) delete about[k as keyof About]; save(); draw() }
+    }
+  }
+  draw()
+}
+
 /** The page for parents: what she learned, what to practise, sound, and starting over. */
-export function parentPage(card: HTMLElement, p: Progress, settings: Settings, light: boolean, kept: boolean, on: { change(s: Settings): void; /** a calmer picture for a weak device */ light(on: boolean): void; /** false: it could not be erased */ reset(): boolean }): void {
+export function parentPage(card: HTMLElement, p: Progress, settings: Settings, light: boolean, kept: boolean, on: { change(s: Settings): void; /** a calmer picture for a weak device */ light(on: boolean): void; /** false: it could not be erased */ reset(): boolean }, known?: { about: About; /** something was changed or erased */ save(): void }): void {
   const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
   node('h2', 'להורים', page)
   if (!kept) node('p', 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.', page, 'warn')
@@ -74,6 +107,8 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   node('p', '״האות ב״ פירושה שיעור שלם של האות, כולל הכתיבה ובניית המילים, בלי טעויות. ״ב (במשחקים)״ פירושה זיהוי האות בבינגו או בגשר, והוא נספר בנפרד.', page.lastElementChild!, 'small')
   if (p.more.length) list('ניקוד וכתב', p.more.filter(x => /^(m_|k)/.test(x)), 'עוד לא התחילה.')
 
+  if (known) knows(node('section', '', page), known.about, known.save)
+
   const sound = node('section', '', page); node('h3', 'קול', sound)
   const row = (text: string, input: HTMLInputElement) => { const l = node('label', '', sound); l.append(input, document.createTextNode(text)); return input }
   const vol = node('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.1'; vol.value = String(settings.volume); row('עוצמה', vol)
@@ -86,11 +121,11 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   easy.onchange = () => on.light(easy.checked)
 
   const about = node('section', '', page); node('h3', 'על המשחק', about)
-  node('p', 'ההתקדמות נשמרת רק במכשיר הזה. אין הרשמה, אין פרסומות ואין איסוף מידע.', about)
+  node('p', 'ההתקדמות, השם והתשובות לדמויות נשמרים רק במכשיר הזה ולא נשלחים לשום מקום. אין הרשמה, אין פרסומות ואין איסוף מידע.', about)
   node('p', 'תנועות הדמויות: KayKit Adventurers מאת Kay Lousberg (CC0). גופנים: Rubik ו־Gveret Levin (SIL OFL 1.1). מנוע: Three.js (MIT). הקולות נוצרו במחשב.', about, 'small')
   const reset = node('section', '', page), ask = node('button', 'להתחיל מההתחלה', reset, 'plain'); ask.type = 'button'
   ask.onclick = () => {
-    ask.remove(); node('p', 'כל ההתקדמות, באותיות ובמספרים, תימחק ואי אפשר יהיה לשחזר אותה. למחוק?', reset)
+    ask.remove(); node('p', 'כל ההתקדמות, באותיות ובמספרים, וגם השם והתשובות לדמויות יימחקו ואי אפשר יהיה לשחזר אותם. למחוק?', reset)
     const no = node('button', 'לא, לשמור', reset, 'plain main'), yes = node('button', 'כן, למחוק', reset, 'plain'); no.type = yes.type = 'button'
     no.onclick = () => { reset.replaceChildren(ask) }; yes.onclick = () => { if (!on.reset()) node('p', 'המחיקה לא הצליחה. אפשר לנסות שוב, או למחוק את נתוני האתר בהגדרות הדפדפן.', reset, 'warn') }; no.focus()
   }

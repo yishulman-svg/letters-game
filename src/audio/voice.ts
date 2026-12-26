@@ -37,7 +37,7 @@ export interface Settings { volume: number; /** let the device read lines that h
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
 /** Something she may want to hear again: a story, a question or an explanation. Praise and single sounds are not. */
-const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track|wind|trip|book)_/
+const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track|wind|trip|book|talk|know)_/
 /** Shown while a question is only heard. */
 const LISTEN = 'הַקְשִׁיבִי טוֹב…'.normalize('NFC')
 /** What is written under each line. A sentence that leads into a sound stays on the screen together with it, and a number said in two parts is written as a whole.
