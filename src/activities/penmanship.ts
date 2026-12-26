@@ -64,6 +64,8 @@ export function judge(lines: Pt[][], expected: number, look: (lines: Pt[][]) => 
   }
   return { digit: a.digit, sure: a.confidence > 0.7 && best < 0.9, note: null }
 }
+/** A letter further than this from the neat one is right, and can be clearer. Ordinary unsteady letters stay under 5. */
+const ROUGH_LETTER = 6.2
 const long = (lines: Pt[][]) => lines.reduce((t, l) => t + l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), 0)
 /**
  * A letter written over the grey one in her own way: other lines, another order, a rest in the middle. It is right when it lies on the
@@ -73,5 +75,5 @@ export function readLetter(id: string, lines: Pt[][]): false | { note: Note | nu
   const ink = lines.filter(l => l.length > 1), model = strokesOf(id).map(smooth); if (!ink.length) return false
   const much = long(ink) / long(model), points = ink.map(even).flat()
   if (much > 1.45 || much < 0.6 || !covers(points, model.flat()) || wrongShape(id, points) || likest(id, points) !== id) return false
-  return { note: backwards(ink, id) ? 'way' : null }
+  return { note: backwards(ink, id) ? 'way' : unlike(fit(points), fit(model.flat())) > ROUGH_LETTER ? 'shape' : null }
 }

@@ -84,7 +84,7 @@ export async function playScript(l: Setting, letter: string, count = 1): Promise
     screen.activity('trace', SCRIPT_STEPS); void voice.say(['say_trace'], { signal })
     for (const [shape, guided, sound] of [[letter, true, name], [letter, false, name], ...(final ? [[final.shape, true, final.name]] : [])] as [string, boolean, string][]) {
       if (shape !== letter) void voice.say(['say_final'], { signal })
-      const { arrows, free } = await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(`k${shape}`, lines)); check(); if (arrows) go.miss(); await say([sound]); if (free?.note) await howToWrite(`k${shape}`, free.lines)
+      const { arrows, free } = await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(`k${shape}`, lines)); check(); if (arrows) go.miss(); await say([sound]); if (free) await howToWrite(`k${shape}`, free)
     }
     screen.clear(); world.pose('cheer'); await say(['yes_1'])
 

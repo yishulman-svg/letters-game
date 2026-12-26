@@ -75,7 +75,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     for (const guided of level < 3 ? [true, false] : [false]) { // in level 3 she writes without help
       const { arrows, free } = await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(id, lines)); check()
       if (arrows) whole.miss() // on her own she needed the arrows again
-      await say([syl]); if (free?.note) await howToWrite(id, free.lines)
+      await say([syl]); if (free) await howToWrite(id, free)
     }
     const last = FINALS[id]
     if (last && level < 3) { // the shape it takes at the end of a word
