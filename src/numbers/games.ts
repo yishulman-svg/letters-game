@@ -42,7 +42,7 @@ function wheel(card: HTMLElement, numbers: number[], stop: number, signal: Abort
 
 /** Plays one number game to its end. Nothing is timed, and nothing is lost by a wrong answer. */
 export async function playNumberGame(setting: Setting, game: NumberGame): Promise<boolean> {
-  const { screen, voice, signal, world, progress } = setting, { add, every, check, say, explain, skipped, wait, attempt, strike, today } = craft(setting), level = progress.numbers
+  const { screen, voice, signal, world, progress } = setting, { add, every, check, say, explain, recap, skipped, wait, attempt, strike, today } = craft(setting), level = progress.numbers
   const answer = (n: number) => { if (import.meta.env.DEV) Object.assign(window, { ANSWER: n }) }
   try {
     world.pose('idle'); screen.activity('solve', ONE); screen.tint('#7c4dff')
@@ -67,7 +67,8 @@ export async function playNumberGame(setting: Setting, game: NumberGame): Promis
           if (typeof got !== 'number') continue
           tried.miss(); c.wrong(got); voice.hush(); await explain(async () => { await say(['say_n_together']); if (reached < right) await walk() }); void voice.say(lines, { signal })
         }
-        voice.hush(); c.right(right); voice.chime(4); tried.pass(); if (reached < right) await walk(); await say(solved(t)); n = right
+        voice.hush(); c.right(right); voice.chime(4); tried.pass()
+        await recap(async () => { if (reached < right) await walk(); await say(solved(t)) }); if (reached < right) await go(right); n = right
         if (n % 10 === 0 && n < to) { world.pose('cheer'); await say(['track_ten']); world.pose('idle') }
         await wait(250)
       }
@@ -85,7 +86,7 @@ export async function playNumberGame(setting: Setting, game: NumberGame): Promis
           go.miss(); board.shake(tap); if (!helped) { helped = true; head.append(box('picture', draw(t, Math.random() < 0.5))) }
           void voice.say(['say_n_look', ...ask(t)], { signal })
         }
-        marked.add(i); board.mark(i); const a = head.querySelector('.answer')!; a.textContent = String(answerOf(t)); a.classList.add('full'); voice.chime(marked.size - 2); go.pass(); await say(solved(t)); await wait(250); won = wonLine(marked)
+        marked.add(i); board.mark(i); const a = head.querySelector('.answer')!; a.textContent = String(answerOf(t)); a.classList.add('full'); voice.chime(marked.size - 2); go.pass(); await recap(async () => { await say(solved(t)); await wait(250) }); won = wonLine(marked)
       }
       board.win(won); voice.chime(5); world.pose('cheer'); await say(['bingo_win']); await wait(700)
     } else {
@@ -94,7 +95,7 @@ export async function playNumberGame(setting: Setting, game: NumberGame): Promis
         const id = itemOf(t), right = answerOf(t), was = !!progress.items[id] && isMastered(progress.items[id]), go = attempt(id), scene = box('sumgame', sum(t)), hint = box('picture'); hint.hidden = true; scene.prepend(pic.element); scene.append(hint)
         answer(right); void voice.say([...intro, ...ask(t)], { signal }); intro = []
         await screen.choose(options(t, 3).sort((a, b) => a - b).map(String), String(right), '', signal, {
-          right: tile => { const a = scene.querySelector('.answer')!; a.textContent = String(right); a.classList.add('full'); voice.chime(2); go.pass(); const now = isMastered(progress.items[id]); pic.post(tile, now); setTimeout(count, 700); return voice.say([...solved(t), ...(now && !was ? ['say_n_mastered'] : [])], { signal }) },
+          right: tile => { const a = scene.querySelector('.answer')!; a.textContent = String(right); a.classList.add('full'); voice.chime(2); go.pass(); const now = isMastered(progress.items[id]); pic.post(tile, now); setTimeout(count, 700); return recap(() => say([...solved(t), ...(now && !was ? ['say_n_mastered'] : [])])) },
           wrong: () => { go.miss(); hint.hidden = false; hint.innerHTML = draw(t, Math.random() < 0.5); void voice.say(['say_n_look', ...ask(t)], { signal }) },
         }, { scene, tiles: 'words sums' }); check()
       }

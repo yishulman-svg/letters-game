@@ -196,11 +196,14 @@ export class Screen {
   }
   /** Where the bubble floats, in points of the screen. It keeps clear of the buttons above and the words below. */
   float(x: number, y: number) { if (this.bubble) this.bubble.style.transform = `translate(${Math.round(Math.max(86, Math.min(innerWidth - 86, x)))}px, ${Math.round(Math.max(150, Math.min(innerHeight - 130, y)))}px) translate(-50%, -100%)` }
+  /** For a moment nothing on the card can be pressed, so a second tap of the same finger does not answer what comes next. */
+  private still() { this.root.classList.add('still'); clearTimeout(this.held); this.held = window.setTimeout(() => this.root.classList.remove('still'), 400) }
+  private held: number | undefined
   /** During an explanation: a button on the card to go on without it. It stays there when the card changes. */
   skip(then: (() => void) | null, label = 'לדלג על ההסבר') {
     const alone = this.card.classList.contains('pass'); this.pass?.remove(); this.pass = null
     if (!then) { if (alone) this.clear(); return }
-    const b = this.pass = button('pass-on', label, `<b>לְדַלֵּג</b>${svg('skip')}`); b.onclick = then
+    const b = this.pass = button('pass-on', label, `<b>לְדַלֵּג</b>${svg('skip')}`); b.onclick = () => { then(); this.still() }
     if (this.card.hidden) this.open('sums pass'); else this.card.append(b)
   }
 

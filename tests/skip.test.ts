@@ -19,6 +19,11 @@ describe('going on without an explanation', () => {
     expect(moved).toBe(9); expect(l.said).toEqual(['num_0']); expect(l.offered).toBe(false); expect(l.skipped()).toBe(false)
   })
   it('speaks again after it', async () => { const l = lesson(), p = l.explain(() => l.say(['a'])); l.press(); await p; void l.say(['b']); expect(l.said).toEqual(['a', 'b']) })
+  it('after a right answer the exercise is read out, and whoever has heard enough goes straight on', async () => {
+    const l = lesson(); let said = false
+    await soon((async () => { const p = l.recap(async () => { await l.say(['num_7', 'op_plus', 'num_2']); await l.wait(350); said = true }); expect(l.offered).toBe(true); l.press(); await p })())
+    expect(said).toBe(true); expect(l.offered).toBe(false); void l.say(['next']); expect(l.said.at(-1)).toBe('next')
+  })
   it('stops a story, and nothing of it appears later', async () => {
     const l = lesson(); let late = false
     await soon((async () => { const p = l.scene(async t => { void t.wait(50).then(() => { late = true }, () => {}); await t.say(['tale']); await t.wait(900); late = true }); l.press(); await p })())

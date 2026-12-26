@@ -51,12 +51,14 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   const wait = async (ms: number) => { await pause(ms, telling); check() }
   const say = async (ids: Line[], at?: [number, () => void]) => { if (!telling?.gone) await voice.say(ids, { signal, at }); check() }
   const skipped = () => !!telling?.gone
-  const offerSkip = async (now: Telling, f: () => Promise<void>) => {
-    telling = now; screen.skip(() => { now.gone = true; screen.skip(null); voice.hush(); for (const w of [...now.wake]) w() })
+  const offerSkip = async (now: Telling, f: () => Promise<void>, label?: string) => {
+    telling = now; screen.skip(() => { now.gone = true; screen.skip(null); voice.hush(); for (const w of [...now.wake]) w() }, label)
     try { await f() } finally { if (telling === now) telling = null; screen.skip(null) }
   }
   /** Shows how it goes, with a button to go on. After a press nothing is said or waited for any more, so everything reaches its last place at once. */
   const explain = (f: () => Promise<void>) => offerSkip({ gone: false, wake: new Set() }, f)
+  /** What is said after a right answer, with the same button: whoever has heard enough goes straight on. */
+  const recap = (f: () => Promise<void>) => offerSkip({ gone: false, wake: new Set() }, f, 'להמשיך בלי לשמוע שוב')
   /** A small scene with the same button. After a press it stops where it is, and what was still to come does not appear. */
   async function scene(f: (t: { wait: typeof wait; say: typeof say; thing: typeof thing }) => Promise<void>) {
     const now: Telling = { gone: false, wake: new Set() }, go = () => { check(); if (now.gone) throw new Left() }
@@ -121,7 +123,7 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     void voice.say([note === 'way' ? 'pen_way_l' : 'pen_shape_l'], { signal }); const again = await showHow(screen, signal, id, lines, note).catch(() => { throw new Left() }); voice.hush(); if (!again) return
     await screen.trace(id, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async l => readLetter(id, l)); check(); await say(['pen_better_l'])
   }
-  return { howToWrite, add, every, check, wait, say, explain, scene, skipped, move, learn, attempt, person, thing, strike, buildWord, props, today }
+  return { howToWrite, add, every, check, wait, say, explain, recap, scene, skipped, move, learn, attempt, person, thing, strike, buildWord, props, today }
 }
 /** Where somebody comes from who will stand at `to`: at least `from` steps to that side, and further until she does not see it. A wall in the way is gone round by coming more from the front. */
 export function entrance([x, z]: Point, from: number, { seen, free }: Pick<World, 'seen' | 'free'>): Point {

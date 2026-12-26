@@ -4,7 +4,7 @@ import '@fontsource/rubik/latin-700.css'
 import '@fontsource/gveret-levin/hebrew-400.css'
 import './style.css'
 import * as THREE from 'three'
-import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneBody } from 'three/addons/utils/SkeletonUtils.js'
 import { scrap, type Actor, type World } from './activities/craft'
 import { markOf, playScript, playVowel } from './activities/extra'
@@ -37,6 +37,7 @@ import { makeGabi } from './world/gabi'
 import { again, Later, within } from './world/fetching'
 import { drawnBySoftware, Quality } from './world/quality'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
+import { loadModel } from './world/models'
 import { makeBreeze } from './world/breeze'
 import { Residents, type Neighbour } from './world/residents'
 import { CHAPTERS, seen as told, waiting, type Chapter } from './story/chapters'
@@ -93,9 +94,7 @@ async function start() {
   scene.add(sky.object)
   const daylight = new Daylight(sun, fill, scene.fog as THREE.Fog, sky.parts, renderer), post = new Post(renderer); daylight.move(0, true)
 
-  const loader = new GLTFLoader()
-  const load = async (name: string, signal: AbortSignal) => { const r = await fetch(`${import.meta.env.BASE_URL}models/${name}.glb`, { signal }); if (!r.ok) throw new Error(`${name}: ${r.status}`); return loader.parseAsync(await r.arrayBuffer(), '') }
-  const soon = (name: string) => again(() => within(45000, s => load(name, s)))
+  const soon = (name: string) => again(() => within(45000, s => loadModel(name, s)))
   const [world, girl, signs] = await Promise.all([soon('world'), soon('girl'), Promise.all(PLACES.filter(p => p.stand[1] < SOUTH).map(makeSign))])
   for (const part of world.scene.children) paint(part,
     part.name === KOTEL.node ? { bigStone: true, always: true } : part.name === 'windmill' ? { axis: [-17, -1] } : part.name === 'migdal' ? { melts: true } : { roof: ['alef', 'he'].includes(part.name) })
@@ -112,7 +111,7 @@ async function start() {
   // The southern gardens come a moment later, so the game opens quickly.
   // Everything is fetched before anything is added, so trying again never adds a thing twice.
   const south = new Later(async () => {
-    const [south, more] = await within(60000, s => Promise.all([load('south', s), Promise.all(PLACES.filter(p => p.stand[1] >= SOUTH).map(makeSign))]))
+    const [south, more] = await within(60000, s => Promise.all([loadModel('south', s), Promise.all(PLACES.filter(p => p.stand[1] >= SOUTH).map(makeSign))]))
     signs.push(...more); village.add(...more)
     for (const part of south.scene.children) paint(part, { roof: ['tet', 'tav'].includes(part.name) })
     parts.push(...south.scene.children); village.add(south.scene)
@@ -256,7 +255,7 @@ async function start() {
   // ---- lessons
   const people = new Map<string, Promise<Actor>>(), bodies = new Map<string, Promise<GLTF>>()
   /** Fifteen people share five bodies. Each has a skeleton, colours and movements of their own; the shape is in memory once. */
-  const body = (from: string) => bodies.get(from) ?? bodies.set(from, within(30000, s => load(from, s)).then(g => { if (from === 'chanan') archKippah(g.scene); return g }).catch(e => { bodies.delete(from); throw e })).get(from)!
+  const body = (from: string) => bodies.get(from) ?? bodies.set(from, within(30000, s => loadModel(from, s)).then(g => { if (from === 'chanan') archKippah(g.scene); return g }).catch(e => { bodies.delete(from); throw e })).get(from)!
   /** `who` tells apart someone who plays in a lesson and the same person living in the village. */
   const person = (name: string, who = name): Promise<Actor> => people.get(who) ?? people.set(who, body(CAST[name]?.from ?? name).then(g => {
     const dress = CAST[name]?.wear ?? {}, figure = cloneBody(g.scene)
