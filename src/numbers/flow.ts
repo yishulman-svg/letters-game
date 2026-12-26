@@ -21,7 +21,7 @@ const told = new Map<string, string>()
 const FRUIT = ['tapuach', 'banana', 'tut', 'avatiach', 'tapuz', 'agas']
 export async function playStall(setting: Setting, place: Place, level: number, colour: () => void): Promise<boolean> {
   const { world, voice, screen, progress, save, signal } = setting, stall = STALLS.find(s => s.id === place.id)!, steps = STEPS[level - 1]
-  warmUp(); const tools = craft(setting), { add, every, check, wait, say, explain, recap, scene, skipped, attempt, strike, today } = tools
+  warmUp(); const tools = craft(setting), { add, every, check, wait, say, explain, bravo, scene, skipped, attempt, strike, today } = tools
   let card: SumCard, table: Table
   const newCard = () => card = new SumCard(screen, signal)
   const newTable = () => { table?.end(); return table = new Table(world.camera, add, every, () => card.top, signal) }
@@ -73,7 +73,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     if (write) voice.chime(3); card!.right(right, names?.get(right)); voice.chime(4); if (row) card!.draw(strip(t, true, right, true))
     if (look === 'objects' || helped) for (const id of ['all', 'ones']) for (const p of table.in(id)) p.hop = 1
     const hand = write ? card!.hand : []
-    looked ? go.shown() : go.pass(); await recap(async () => { await say(sign && !right ? ['say_n_equal'] : pair ? spoken(right) : solved(t)); await wait(350) }); table.end(); strike(); screen.clear(); await penmanship(hand); return { answer: right, looked }
+    looked ? go.shown() : go.pass(); await bravo(async () => { await say(sign && !right ? ['say_n_equal'] : pair ? spoken(right) : solved(t)); await wait(350) }); table.end(); strike(); screen.clear(); await penmanship(hand); return { answer: right, looked }
   }
   /** After a right answer: a kind word about the writing, or one digit to look at again. It never changes the answer, and she may go on at once. */
   const shownHow = new Set<number>(); let praised = false
@@ -120,7 +120,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
       })
       void voice.say(ask, { signal })
     }
-    voice.chime(4); for (const p of table.in('all')) p.hop = 1; await say(same ? ['say_n_equal'] : spoken(n)); go.pass(); await wait(300); table.end(); strike(); screen.clear()
+    voice.chime(4); for (const p of table.in('all')) p.hop = 1; go.pass(); await bravo(async () => { await say(same ? ['say_n_equal'] : spoken(n)); await wait(300) }); table.end(); strike(); screen.clear()
   }
   /** She brings the two parts together and counts on, or lets some go. Then she says how many. */
   async function act(t: Task, what: string) {

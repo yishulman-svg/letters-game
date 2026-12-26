@@ -13,7 +13,7 @@ import { nameOf, wordChoices } from './games'
 const ALL = [...WORDS, ...VOWEL_WORDS], LETTER_IDS = LETTERS.map(l => l.id)
 /** A short warm-up: words, letters and exercises whose day has come, mixed. */
 export async function playWarmUp(l: Setting): Promise<boolean> {
-  const { screen, voice, signal, world, progress } = l, { check, say, wait, attempt, strike, today } = craft(l)
+  const { screen, voice, signal, world, progress } = l, { check, say, wait, bravo, attempt, strike, today } = craft(l)
   try {
     world.pose('idle'); screen.activity('hunt', ['hunt']); screen.tint('#ff8a1f'); const pic = envelopesPicture()
     const mine = () => Object.values(progress.items).filter(i => /^(word_|game_|n_\d+[+-])/.test(i.id)), count = () => { const all = mine(), m = all.filter(isMastered).length; pic.count(all.length - m, m) }; count()
@@ -30,7 +30,7 @@ export async function playWarmUp(l: Setting): Promise<boolean> {
       } else {
         const { draw } = await import('../numbers/card'); check(); const t = taskOf(a.id)!, hint = document.createElement('div'), right = String(answerOf(t)), scene = document.createElement('div'), q = question(t).map((x): Line => typeof x === 'string' ? x : asked(x.id, x.text)); scene.className = 'sumgame'; scene.innerHTML = `<div class="eq" dir="ltr">${written(t)} = <span class="answer">?</span></div>`; scene.prepend(pic.element); hint.className = 'picture'; hint.hidden = true; scene.append(hint)
         void voice.say([...intro, ...q], { signal }); intro = []
-        await screen.choose(options(t, 3).sort((x, y) => x - y).map(String), right, '', signal, { right: tile => { const e = scene.querySelector('.answer')!; e.textContent = right; e.classList.add('full'); post(tile); return voice.say(solved(t), { signal }) }, wrong: () => { go.miss(); hint.hidden = false; hint.innerHTML = draw(t, true); void voice.say(['say_n_look', ...q], { signal }) } }, { scene, tiles: 'words sums' })
+        await screen.choose(options(t, 3).sort((x, y) => x - y).map(String), right, '', signal, { right: tile => { const e = scene.querySelector('.answer')!; e.textContent = right; e.classList.add('full'); post(tile); return bravo(() => say(solved(t))) }, wrong: () => { go.miss(); hint.hidden = false; hint.innerHTML = draw(t, true); void voice.say(['say_n_look', ...q], { signal }) } }, { scene, tiles: 'words sums' })
       }
       check()
     }

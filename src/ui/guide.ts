@@ -44,11 +44,18 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent
 export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<void>; hush(): void }, close: () => void, hello = false, /** false: this browser forgets everything */ kept = true): () => void {
   let at = 0, turn = 0
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'איך משחקים')
+  /** The row that is read now is always seen. Once she scrolls by herself, the list stays where she put it. */
+  const follow = (row: HTMLElement) => {
+    const list = row.parentElement!; if (list.dataset.hers || list.scrollHeight <= list.clientHeight) return
+    const r = row.getBoundingClientRect(), l = list.getBoundingClientRect(), fade = 44, down = r.bottom - (l.bottom - fade), up = l.top + 4 - r.top
+    // A row that is higher than the window is shown from its beginning.
+    const by = up > 0 ? -up : down > 0 ? Math.min(down, -up) : 0; if (by) list.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
   const read = async (rows: [HTMLElement, string][]) => {
     const mine = ++turn; voice.hush()
     if (hello) { hello = false; await voice.say(['say_hello']); if (mine !== turn) return }
     for (const [b, line] of rows) {
-      card.querySelectorAll('.row.now').forEach(x => x.classList.remove('now')); b.classList.add('now')
+      card.querySelectorAll('.row.now').forEach(x => x.classList.remove('now')); b.classList.add('now'); follow(b)
       await voice.say([line]); if (mine !== turn) return
       await new Promise(r => setTimeout(r, 250)); if (mine !== turn) return
     }
@@ -59,13 +66,16 @@ export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<
     node('h2', '', card, p.title); const list = node('div', `rows${p.grid ? ' grid' : ''}`, card)
     const rows = p.rows.map((r): [HTMLElement, string] => { const b = node('button', 'row', list, `<span class="pic">${r.icon}</span><span>${TEXT.get(r.line)}</span>`); b.type = 'button'; return [b, r.line] })
     for (const r of rows) r[0].onclick = () => void read([r])
-    more(list)
-    if (last) node('p', 'grown-note', card, 'להורים: ההתקדמות נשמרת רק במכשיר הזה. לדף ההורים: פותחים את המפה, בוחרים ״משחקים״ ולוחצים לחיצה ארוכה על ״להורים״.')
-    if (last && !kept) node('p', 'grown-note warn', card, 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.')
+    for (const e of ['wheel', 'touchmove', 'keydown'] as const) list.addEventListener(e, () => { list.dataset.hers = '1' }, { passive: true })
+    if (last) node('p', 'grown-note', list, 'להורים: ההתקדמות נשמרת רק במכשיר הזה. דף ההורים נמצא במסך הפתיחה, וגם במפה תחת ״משחקים״. לוחצים שם על ״להורים״ 3 שניות.')
+    if (last && !kept) node('p', 'grown-note warn', list, 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.')
     const foot = node('div', 'foot', card), back = node('button', 'plain', foot, 'חֲזָרָה'), dots = node('span', 'pages', foot, PAGES.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')), next = node('button', 'plain main', foot, last ? 'בּוֹאִי נְשַׂחֵק!' : 'הָלְאָה')
+    more(list)
+    // Nobody has to read all the pages first: from the first one she can already go and play.
+    if (!at) { back.textContent = 'בּוֹאִי נְשַׂחֵק!'; back.classList.add('play-now') }
     dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `עמוד ${at + 1} מתוך ${PAGES.length}`)
-    back.type = next.type = 'button'; back.style.visibility = at ? '' : 'hidden'
-    back.onclick = () => { at--; show() }; next.onclick = () => { if (last) close(); else { at++; show() } }
+    back.type = next.type = 'button'
+    back.onclick = () => { if (at) { at--; show() } else close() }; next.onclick = () => { if (last) close(); else { at++; show() } }
     next.focus({ preventScroll: true }); void read(rows)
   }
   show()

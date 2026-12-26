@@ -30,7 +30,7 @@ import { ABOUT, loadAbout, memory, nextTopic, saveAbout, type Topic } from './le
 import { ASKS, CHOICES, choiceOf, greeter } from './content/talks'
 import { makeKeepsakes, remembered } from './world/keepsakes'
 import { parentPage } from './ui/parents'
-import { Screen, svg, type Stop, type Tab } from './ui/screen'
+import { Screen, stateOf, svg, type Stop, type Tab } from './ui/screen'
 import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
 import { air, colourLand, growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
@@ -222,6 +222,9 @@ async function start() {
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && choosing && !e.repeat) return closeMap()
     if (!free() || e.ctrlKey || e.metaKey || e.altKey) return
+    // Whoever stands on a button with the keyboard, or lets the device write, does not move the picture with a letter. An arrow goes back to the village.
+    const on = document.activeElement, busy = on instanceof HTMLElement && on.matches('input, button:focus-visible'); if (busy && e.code.startsWith('Key')) return
+    if (busy && ARROWS[e.code]) on.blur()
     if (ARROWS[e.code]) { wanted = null; keys.add(e.code); path = []; e.preventDefault() }
     else if (e.code === 'KeyQ' || e.code === 'KeyE') { if (!e.repeat) view.turn(e.code === 'KeyQ' ? -Math.PI / 4 : Math.PI / 4) }
     else if (e.code === 'KeyM' && !e.repeat) lookDown(!view.top)
@@ -497,7 +500,7 @@ async function start() {
   const drawCovers = async () => { const all = [...BOOKS.map(b => () => coverOf(b)), ...Object.values(CHOICES).flat().flatMap(c => 'thing' in c && c.thing ? [() => pictures([c.thing!])] : [])]
     for (const draw of all) { do await new Promise(r => setTimeout(r, 350)); while (!!lesson || travelling || moving || choosing); draw() } }
   const openParents = () => {
-    voice.hush(); reopen = openParents; parentPage(screen.page('grown'), progress, sound, light, kept, {
+    voice.hush(); screen.say(''); choosing = true; reopen = openParents; parentPage(screen.page('grown'), progress, sound, light, kept, {
       change: s => { sound = s; voice.settings(s); try { storage?.setItem(SOUND, JSON.stringify(s)) } catch { /* not kept */ } },
       light: on => { light = on; setLight(on); try { storage?.setItem(LIGHT, on ? '1' : '0') } catch { /* not kept */ } },
       reset: () => { if (storage && !startOver(storage)) return false; saveAbout({}, storage); location.reload(); return true },
@@ -506,7 +509,7 @@ async function start() {
   const GAMES: Stop[] = ([['envelopes', 'מַעֲטָפוֹת'], ['bingo', 'בִּינְגוֹ'], ['bridge', 'הַגֶּשֶׁר'], ['candles', 'נֵרוֹת'], ['track', 'מַסְלוּל הַמֵּאָה'], ['nbingo', 'בִּינְגוֹ תַּרְגִּילִים'], ['nenvelopes', 'מַעַטְפוֹת תַּרְגִּילִים'], ['corner', 'הַפִּנָּה שֶׁלִּי']] as const).map(([id, label]) => ({ id, face: id, label, tint: '', state: 'open' }))
   const tintOf = (letter: string) => PLACES.find(p => p.id === letter)?.tint ?? '#7c4dff'
   screen.onExit = () => lesson?.abort(); screen.onRepeat = () => voice.repeat()
-  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) void (p === town.gate ? cross() : arrive(p)) }
+  screen.onAgain = () => { const p = placeAt(her.position.x, her.position.z); if (p && isHere(p) && !lesson && !travelling) shelf = null, void (p === town.gate ? cross() : arrive(p)) }
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   let endGuide: (() => void) | null = null
@@ -529,17 +532,19 @@ async function start() {
     const ask = () => what.get().then(ok => { if (!open) return; if (ok) { end(true); closeMap() } else show(false) })
     endGuide = () => end(false); void ask()
   })
-  const openMap = (tab: Tab = town === letters ? 'letters' : 'numbers', speak = true) => {
+  /** The list she chose from last. It opens there again, until she walks somewhere by herself. */
+  let shelf: Tab | null = null
+  const openMap = (tab: Tab = shelf ?? (town === letters ? 'letters' : 'numbers'), speak = true) => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false); reopen = () => openMap(tab, false)
     const next = tab === 'letters' ? letters.next() : undefined, stall = tab === 'numbers' ? nextStall(progress) : undefined, abc = [...PLACES].sort((a, b) => ALEFBET.indexOf(a.id) - ALEFBET.indexOf(b.id)), more = (id: string) => progress.more.includes(id) ? 'done' as const : 'open' as const
-    const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const, stars: starsOf(progress, p.id) }))
+    const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, ...(stars => ({ state: stateOf(stars, progress.level, p === next), stars }))(starsOf(progress, p.id)) }))
       : tab === 'games' ? GAMES
       : tab === 'books' ? [...BOOKS.map(b => ({ id: b.id, face: 'books', label: titleOf(b), tint: b.tint, state: more(bookKey(b.id)), picture: coverOf(b) })), ...CHAPTERS.filter(c => told(progress, c.id)).map(c => ({ id: c.id, face: 'film', label: c.title, tint: '#4a55a8', state: 'open' as const }))]
-      : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, drawing: stallPicture(s), state: stars.length ? 'done' as const : s.id === stall ? 'next' as const : 'open' as const, stars } })
+      : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, drawing: stallPicture(s), state: stateOf(stars, progress.numbers, s.id === stall), stars } })
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
     screen.letters(tab, stops, id => {
-      closeMap()
+      closeMap(); shelf = tab
       if (tab === 'letters') { const p = PLACES.find(p => p.id === id)!; void (async () => { if ((town === letters || await cross(p)) && (isHere(p) || await waitFor(south)) && await travel(p)) wanted = p })() }
       else if (tab === 'numbers') void (async () => { const there = STALL_PLACES.find(p => p.id === id)!; if ((town !== letters || await cross(there)) && await travel(there)) wanted = there })().catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
       else if (tab === 'books') void (id.startsWith('s_') ? watch(id as Chapter) : read(id)).catch(e => { console.error(e); screen.say('מַשֶּׁהוּ הִשְׁתַּבֵּשׁ. אֶפְשָׁר לְנַסּוֹת שׁוּב.') })
@@ -624,7 +629,7 @@ async function start() {
     if (left && here !== left) left = undefined
     const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
     if (here && !choosing && resting && !isHere(here) && here !== left) { left = here; void waitFor(south).then(ok => { if (ok) left = undefined }) }
-    else if (here && !choosing && resting && isHere(here) && (here === wanted || (here !== town.gate && here !== left && !town.done().includes(here.id)))) { if (here === town.gate) { left = here; wanted = null; void cross() } else void arrive(here) }
+    else if (here && !choosing && resting && isHere(here) && (here === wanted || (here !== town.gate && here !== left && !town.done().includes(here.id)))) { if (here === town.gate || here !== wanted) shelf = null; if (here === town.gate) { left = here; wanted = null; void cross() } else void arrive(here) }
     screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.title ?? here.face ?? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
@@ -761,7 +766,11 @@ async function start() {
   setTimeout(() => void post.prepare(scene, camera), 300); void gardens.then(async () => { await post.prepare(scene, camera); await post.warm(scene, () => travelling) }).catch(() => {})
   const first = (() => { try { return !storage?.getItem(HELPED) } catch { return true } })(), painted = new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
   // The button comes when the village can really be seen behind it.
-  await Promise.race([painted, new Promise(r => setTimeout(r, 4000))]); const how = await screen.start()
+  await Promise.race([painted, new Promise(r => setTimeout(r, 4000))]); const greeting = note.textContent ?? ''; let how = await screen.start()
+  while (how === 'parents') { // a grown-up looks something up first; then the game begins as always
+    title.classList.add('gone'); openParents(); await new Promise<void>(done => { endGuide = done })
+    title.classList.remove('gone'); screen.say(greeting); how = await screen.start()
+  }
   voice.unlock(); title.classList.add('gone'); ready = true
   // Everything for later is fetched now, quietly.
   void voice.preload().then(() => voice.ready(linesOf(ahead()?.id)))

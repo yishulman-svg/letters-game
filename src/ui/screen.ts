@@ -45,35 +45,51 @@ export const svg = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">$
 export function more(list: HTMLElement) {
   const look = () => list.classList.toggle('more-below', list.scrollHeight - list.clientHeight - list.scrollTop > 12)
   list.addEventListener('scroll', look, { passive: true }); requestAnimationFrame(look)
+  // Turning the device or a picture that arrives changes what fits.
+  const watch = new ResizeObserver(() => { if (list.isConnected) look(); else watch.disconnect() }); watch.observe(list); for (const c of list.children) watch.observe(c)
 }
 export type Step = 'story' | 'do' | 'solve' | 'trace' | 'hunt' | 'build'
 const STEPS: [Step, string][] = [['story', 'סיפור'], ['do', 'מזיזות וסופרות'], ['solve', 'פותרות'], ['trace', 'כתיבה'], ['hunt', 'ציד צלילים'], ['build', 'קוראות']]
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
-export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string; /** the same, drawn here */ drawing?: string }
+/** What flies out of a right answer: stars, hearts, flowers, paper dots, drops of light. */
+const JOYS = [
+  '<path fill="currentColor" d="M12 2l3 6.600 7 .8-5.200 4.900 1.400 7.100L12 17.900l-6.200 3.500 1.400-7.100L2 9.400l7-.8z"/>',
+  '<path fill="currentColor" d="M12 21C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.300a5 5 0 0 1 9.500 2.200C21.500 12 19 15.500 12 21z"/>',
+  '<g fill="currentColor"><circle cx="12" cy="5.500" r="4"/><circle cx="18.200" cy="10" r="4"/><circle cx="15.800" cy="17.300" r="4"/><circle cx="8.200" cy="17.300" r="4"/><circle cx="5.800" cy="10" r="4"/></g><circle cx="12" cy="12" r="3.500" fill="#fffdf7"/>',
+  '<rect x="6" y="3" width="11" height="17" rx="3" fill="currentColor"/>',
+  '<path fill="currentColor" d="M12 1l2.600 8.400L23 12l-8.400 2.600L12 23l-2.600-8.400L1 12l8.400-2.600z"/>',
+]
+export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; /** done: in the level that is chosen now; part: only in other levels */ state: 'done' | 'next' | 'part' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string; /** the same, drawn here */ drawing?: string }
 export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'books' | 'games'
 const TABS: [Tab, string, string][] = [['letters', 'א', 'אוֹתִיוֹת'], ['vowels', 'אָ', 'נִקּוּד'], ['script', 'א', 'כְּתָב'], ['numbers', '12', 'מִסְפָּרִים'], ['books', svg('books'), 'סְפָרִים'], ['games', svg('game'), 'מִשְׂחָקִים']]
 
+/** What a place on the list is called when it is read aloud: also what is finished there, and in which level. */
+export const told = (s: Pick<Stop, 'label' | 'state' | 'stars'>, level?: number): string => s.state === 'next' ? `${s.label}, מומלץ להמשיך כאן` : s.state === 'done' ? `${s.label}, ${level && s.stars ? `רמה ${level} הושלמה` : 'הושלם'}` : s.stars?.length ? `${s.label}, ${s.stars.length > 1 ? 'הושלמו רמות' : 'הושלמה רמה'} ${s.stars.join(', ')}` : s.label
+/** Finished means finished in the chosen level. What was done in another level stays visible, but only as its dots. */
+export const stateOf = (stars: number[], level: number, next: boolean): Stop['state'] => stars.includes(level) ? 'done' : next ? 'next' : stars.length ? 'part' : 'open'
 /** The words of the button that plays the place once more: always the words that are seen on it. */
 export const againLabel = (on: string) => on.length === 1 ? `לשחק באות ${on}` : `לשחק: ${on}`
+const MAP = 'מפה ובחירת פעילות', PARENTS = 'להורים: ללחוץ 3 שניות'
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
   private note = document.querySelector<HTMLElement>('#note')!
   private bar = el('div', 'bar', this.root)
   private ear = button('round', 'לשמוע שוב', svg('ear'), this.bar)
   private steps = el('div', 'steps', this.bar)
-  private map = button('round', 'לבחור אות', svg('map'), this.bar)
+  private map = button('round', MAP, svg('map'), this.bar)
   private close = button('round', 'לצאת לטייל', svg('close'), this.bar)
   private card = el('section', 'card', this.root)
   private again = button('again', 'לשחק באות', '', this.root)
   private nav = el('div', 'nav', this.root)
   private high = button('round', 'מבט מלמעלה', svg('top'), this.nav)
   private spin = button('round', 'לסובב', svg('turn'), this.nav)
-  private trip = button('round', 'המסע של היום', svg('flag'), this.nav)
   private day = button('round', 'לעבור לערב', svg('moon'), this.nav)
-  private north = button('round', 'לחזור למבט הרגיל', svg('compass'), this.nav)
   private ask = button('round', 'איך משחקים?', svg('help'), this.nav)
+  // these two come and go, so they stand last and move nothing
+  private trip = button('round', 'המסע של היום', svg('flag'), this.nav)
+  private north = button('round', 'לחזור למבט הרגיל', svg('compass'), this.nav)
   onHelp = () => {}
   onTop = () => {}
   onDay = () => {}
@@ -108,10 +124,10 @@ export class Screen {
   tint(c: string) { this.root.style.setProperty('--tint', deep(c)) }
 
   /** The first tap also lets the browser play sound. */
-  start(): Promise<'play' | 'help'> {
-    const box = el('div', 'begin', this.root), b = button('start', 'בואי נשחק', svg('play'), box), how = button('how', 'איך משחקים?', `${svg('help')}<span>אֵיךְ מְשַׂחֲקִים?</span>`, box)
+  start(): Promise<'play' | 'help' | 'parents'> {
+    this.bar.hidden = true; const box = el('div', 'begin', this.root), b = button('start', 'בואי נשחק', svg('play'), box), how = button('how', 'איך משחקים?', `${svg('help')}<span>אֵיךְ מְשַׂחֲקִים?</span>`, box), grown = this.grownups(box)
     b.focus()
-    return new Promise(done => { const go = (x: 'play' | 'help') => { box.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help') })
+    return new Promise(done => { const go = (x: 'play' | 'help' | 'parents') => { box.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help'); this.hold(grown, 3000, () => go('parents')) })
   }
   /** `plan` = the steps of this lesson, when it does not have all four. */
   activity(step: Step | null, plan: Step[] = ['story', 'trace', 'hunt', 'build']) {
@@ -123,29 +139,31 @@ export class Screen {
   }
   /** The chooser: print letters, vowel marks and handwriting, each on its own tab. */
   letters(tab: Tab, stops: Stop[], pick: (id: string) => void, turn: (tab: Tab) => void, o: { levels: readonly string[]; level: number; hint: number | null; setLevel(n: number): void; parents(): void }) {
-    const card = this.open('map'), tabs = el('div', 'tabs', card)
+    const level = !!document.activeElement?.classList.contains('level'), card = this.open('map'), tabs = el('div', 'tabs', card)
     this.map.innerHTML = svg('close'); this.map.setAttribute('aria-label', 'לסגור')
     for (const [id, face, label] of TABS) { const b = button(`tab ${id}`, label, `<b>${face}</b><span>${label}</span>`, tabs); b.setAttribute('aria-pressed', String(id === tab)); b.onclick = () => turn(id) }
     if (tab === 'letters' || tab === 'numbers') {
       const levels = el('div', 'levels', card); levels.setAttribute('role', 'group'); levels.setAttribute('aria-label', 'רמה')
       levels.style.setProperty('--n', String(o.levels.length))
-      for (const l of o.levels.map((name, i) => ({ id: i + 1, name }))) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
+      for (const l of o.levels.map((name, i) => ({ id: i + 1, name }))) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}${l.id === o.hint ? ', מומלץ לנסות' : ''}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
     }
-    const grid = el('div', `stops ${tab}`, card), told = (s: Stop) => s.state === 'done' ? `${s.label}, הושלם` : s.label, tick = (s: Stop) => s.state === 'done' ? `<i class="tick">${svg('check')}</i>` : ''
+    const grid = el('div', `stops ${tab}`, card), tick = (s: Stop) => s.state === 'done' ? `<i class="tick">${svg('check')}</i>` : ''
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
       if (tab === 'books') { const b = button(`book ${s.state}`, told(s), `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>${tick(s)}`, grid); b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id); continue }
-      const b = button(`stop ${s.state}`, told(s), tick(s) + (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
+      const b = button(`stop ${s.state}`, told(s, o.level), tick(s) + (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id)
     }
-    more(grid)
-    if (tab === 'games') this.hold(button('grownups', 'להורים: ללחוץ שלוש שניות', '<span>להורים: לחיצה ארוכה</span>', card), 3000, o.parents)
+    more(grid); if (level) card.querySelector<HTMLElement>('.level[aria-pressed=true]')?.focus({ preventScroll: true })
+    if (tab === 'games') this.hold(this.grownups(card), 3000, o.parents)
   }
+  /** The way to the parents' page: it opens only after a long press. */
+  grownups(parent: HTMLElement) { return button('grownups', PARENTS, `<span>${PARENTS}</span>`, parent) }
   /** Runs only after pressing for `ms`, so a small child does not open it by accident. */
-  private hold(b: HTMLButtonElement, ms: number, then: () => void) {
+  hold(b: HTMLButtonElement, ms: number, then: () => void) {
     let t = 0
-    const start = () => { if (t) return; b.style.setProperty('--ms', `${ms}ms`); b.classList.add('held'); t = window.setTimeout(() => { stop(); then() }, ms) }
-    const stop = () => { clearTimeout(t); t = 0; b.classList.remove('held') }
+    const start = () => { if (t) return; b.style.setProperty('--ms', `${ms}ms`); b.classList.add('held'); t = window.setTimeout(() => { t = 0; stop(); then() }, ms) }
+    const stop = () => { if (t) this.say('להורים: ללחוץ ולהחזיק 3 שניות'); clearTimeout(t); t = 0; b.classList.remove('held') }
     b.onpointerdown = start; b.onpointerup = b.onpointerleave = b.onpointercancel = b.onblur = stop
     b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() } }; b.onkeyup = stop; b.oncontextmenu = e => e.preventDefault()
   }
@@ -177,17 +195,27 @@ export class Screen {
   }
   offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>`; this.again.setAttribute('aria-label', againLabel(letter)); this.again.classList.toggle('words', letter.length > 3) } }
   clear() {
-    const inside = this.card.contains(document.activeElement); if (inside) queueMicrotask(() => { if (document.activeElement === document.body && !this.map.hidden) this.map.focus({ preventScroll: true }) })
-    this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren()
+    // The keyboard goes back to the button that opened this, or to the map.
+    const now = document.activeElement, from = this.from; this.from = null
+    if (this.card.contains(now) || (from && now === this.map)) { queueMicrotask(() => { if (document.activeElement === document.body && !this.map.hidden) this.map.focus({ preventScroll: true }) }); if (from) setTimeout(() => { if (this.card.hidden && document.activeElement === this.map) from.focus({ preventScroll: true }) }, 80) }
+    this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', MAP); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren()
   }
   /** An empty card for a lesson. */
   open(cls: string) {
-    this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass)
+    const on = document.activeElement as HTMLElement | null, from = this.card.hidden ? this.nav.contains(on) ? on : null : this.from; this.clear(); this.from = from; this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass)
     // Whoever plays with a keyboard goes on inside the card.
     queueMicrotask(() => { const now = document.activeElement; if (!this.card.hidden && (!now || now === document.body || now === this.map)) (this.card.querySelector<HTMLElement>('.tab[aria-pressed=true]') ?? this.card.querySelector<HTMLElement>('button:not(:disabled, .pass-on)'))?.focus({ preventScroll: true }) })
     return this.card
   }
+  private joys = 0
+  /** A right answer: a green check mark beside it, and something small that flies out of it. Every time something else. */
+  hooray() {
+    const at = this.card.querySelector('.answer.full, .tile.yes') ?? this.card; if (this.card.hidden) return
+    const r = at.getBoundingClientRect(), kind = JOYS[this.joys++ % JOYS.length], h = el('div', 'hooray', this.root, `<i class="right">${svg('check')}</i>` + Array.from({ length: 12 }, (_, i) => `<u style="--a:${i * 30 + (i % 2) * 9}deg;--far:${64 + (i * 37) % 44}px;--c:${['#ffb52e', '#e8407f', '#19a3dd', '#7c4dff'][i % 4]}"><svg viewBox="0 0 24 24" aria-hidden="true">${kind}</svg></u>`).join(''))
+    h.style.left = `${r.left + r.width / 2}px`; h.style.top = `${at === this.card ? r.top : r.top + r.height / 2}px`; setTimeout(() => h.remove(), 1500)
+  }
   private pass: HTMLButtonElement | null = null
+  private from: HTMLElement | null = null
   private bubble: HTMLButtonElement | null = null
   /** Somebody would like to say something. It floats over their head and never stands in the way; `null` takes it away. */
   wonder(kind: 'ask' | 'know' | 'hi' | null, who = '', then = () => {}) {
@@ -352,8 +380,8 @@ export class Screen {
   /** The journey of the day: three stops on a path. The bright one is next. */
   trail(stops: { icon: string; label: string; tint: string }[], at: number, go: () => void, name?: string) {
     const c = this.page('trail'); el('h2', '', c).textContent = name ? `הַמַּסָּע שֶׁל ${name}` : 'הַמַּסָּע שֶׁל הַיּוֹם'
-    const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', deep(s.tint)) })
-    const b = button('play go', 'לצאת לדרך', `${svg('next')}<b>בּוֹאִי!</b>`, c); b.onclick = go; b.focus({ preventScroll: true })
+    const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<em>${i + 1}</em><span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', deep(s.tint)) })
+    const b = button('play go', 'בואי נתחיל', `${svg('next')}<b>בּוֹאִי נַתְחִיל!</b>`, c); b.onclick = go; b.focus({ preventScroll: true })
   }
   /** What somebody remembers about her: a picture, a colour, or a word. */
   known({ text, picture, tint }: { text?: string; picture?: string; tint?: string }) {

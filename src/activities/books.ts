@@ -101,7 +101,7 @@ export async function readBook(l: Setting, book: Book, more: { view: View; life:
     playing = calm ? t => { if (['kana', 'ala', 'ba', 'baa', 'katan'].includes(verb ?? '')) play(Math.max(9, t - t0)) } : t => play(t - t0)
   }
   const spoken = (p: Page): Line[] => p.words.map(w => `word_${w}`)
-  const turn = async () => { world.pose('idle'); if (puppets.length) { const old = puppets; playing = null; await move(calm ? 1 : 260, k => old.forEach(q => { if (q.word) fold(q, 1 - k) })) } clear(); voice.chime(1); await move(calm ? 1 : 620, k => popup.turn(ease(k))); popup.turn(1); check() }
+  const turn = async () => { world.pose('idle'); voice.hush(); voice.remind(['book_read']); if (puppets.length) { const old = puppets; playing = null; await move(calm ? 1 : 260, k => old.forEach(q => { if (q.word) fold(q, 1 - k) })) } clear(); voice.chime(1); await move(calm ? 1 : 620, k => popup.turn(ease(k))); popup.turn(1); check() }
   try {
     screen.activity('build', ['build']); screen.tint(book.tint); void world.walk([sx - 2.25, sz + 1.1], signal); world.gabiAt([sx + 2.3, sz + 1.3])
     await move(calm ? 1 : 1100, k => popup.open(calm ? 1 : bounce(k))); popup.open(1); check()
@@ -111,10 +111,11 @@ export async function readBook(l: Setting, book: Book, more: { view: View; life:
       const card = screen.read(page.words.map(wordText), [n, book.pages.length], signal, async i => {
         const id = page.words[i], line = `word_${id}`, pieces = clusters(wordText(id)); attempt(line).shown() // she wanted help with it, so it comes back another day
         await voice.say([...pieces.flatMap((x): Line[] => { const s = pieceSound(x); return s ? [{ id: s, text: x }] : [] }), line], { signal })
+        voice.remind([line]) // the speaker says the word she asked for, never one of another page
       })
       if (intro.length) void voice.say(intro, { signal }); else { voice.hush(); screen.say(textOf('book_read').split('.')[0] + '.') } intro = []
       await card.ready; check(); voice.hush()
-      const up = rise(page); up.catch(() => {}); for (const [i, line] of spoken(page).entries()) { card.light(i); await say([line]) } card.light(-1); await up
+      const up = rise(page); up.catch(() => {}); for (const [i, line] of spoken(page).entries()) { card.light(i); await say([line]) } card.light(-1); voice.remind(spoken(page)); await up
       if (n === book.pages.length - 1 && !page.key) world.pose('cheer')
       await card.next(); check()
     }

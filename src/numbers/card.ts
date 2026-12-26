@@ -25,11 +25,13 @@ export function frame(t: Task): string {
 /** A number line with one jump for every step. The place where the jumps end is marked, not named. */
 export function line(t: Task): string {
   const top = Math.max(t.a, answerOf(t)) > 10 ? 20 : 10, from = top === 20 && Math.min(t.a, answerOf(t)) >= 5 ? 5 : 0, W = 300 / (top - from), X = (n: number) => 12 + (n - from) * W, end = answerOf(t)
+  // In a low window there is room only for the round numbers. The marks stay, so the jumps can still be counted.
+  const thin = (n: number) => top === 20 && n !== t.a && (n % 5 > 0 || Math.abs(n - t.a) < 2 || Math.abs(n - end) < 2)
   let out = `<path d="M6 52H318" stroke="#7d6ba3" stroke-width="2.500" stroke-linecap="round"/>`
-  for (let n = from; n <= top; n++) out += `<path d="M${X(n)} 47v10" stroke="#7d6ba3" stroke-width="2"/>${n === end ? `<circle cx="${X(n)}" cy="66" r="8" fill="#fff1cf" stroke="#ffb52e" stroke-width="2"/>` : `<text x="${X(n)}" y="71" font-size="13" font-weight="700" text-anchor="middle" fill="${n === t.a ? DOT[0] : '#4a3b70'}">${n}</text>`}`
+  for (let n = from; n <= top; n++) out += `<path d="M${X(n)} 47v10" stroke="#7d6ba3" stroke-width="2"/>${n === end ? `<circle cx="${X(n)}" cy="66" r="8" fill="#fff1cf" stroke="#ffb52e" stroke-width="2"/>` : `<text x="${X(n)}" y="71" font-size="13" font-weight="700" text-anchor="middle"${thin(n) ? ' class="thin"' : ''} fill="${n === t.a ? DOT[0] : '#4a3b70'}">${n}</text>`}`
   const s = t.kind === 'sub' ? -1 : 1
   for (let i = 0; i < t.b; i++) { const p = X(t.a + s * i), q = X(t.a + s * (i + 1)); out += `<path d="M${p} 44Q${(p + q) / 2} 8 ${q} 44" fill="none" stroke="${DOT[1]}" stroke-width="3" stroke-linecap="round"/>` }
-  return `<svg viewBox="0 0 324 80" role="img" aria-label="ישר מספרים">${out}<circle cx="${X(t.a)}" cy="52" r="6" fill="${DOT[0]}"/></svg>`
+  return `<svg viewBox="0 0 324 80" class="line" role="img" aria-label="ישר מספרים">${out}<circle cx="${X(t.a)}" cy="52" r="6" fill="${DOT[0]}"/></svg>`
 }
 
 const svgOf = (w: number, h: number, label: string, body: string) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${body}</svg>`

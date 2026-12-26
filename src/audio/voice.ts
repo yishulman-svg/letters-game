@@ -17,14 +17,15 @@ const hebrew = () => synth?.getVoices().find(v => /^(he|iw)/i.test(v.lang) && v.
 const standIn = (id: string) => id.startsWith('end_') ? null : /^syl_[a-z]+$/.test(id) ? TEXT.get(id)! + 'א' : /^syl_\w+_e$/.test(id) ? TEXT.get(id)! + 'ה' : TEXT.get(id)!
 
 /** Some lines have several wordings. One is picked at random, never the same twice in a row, and only among recorded ones. */
-const FAMILIES = ['say_next', 'say_again', 'say_build', 'say_trace', 'say_hunt', 'say_looking', 'say_colour', 'say_share', 'yes']
+const FAMILIES = ['say_next', 'say_again', 'say_build', 'say_trace', 'say_hunt', 'say_looking', 'say_colour', 'say_share', 'yes', 'right']
 const said = new Map<string, string>()
 export function vary(id: string, rng: () => number = Math.random, recordedOnly = true): string {
   const base = id.replace(/_\d+$/, '')
   if (!FAMILIES.includes(base)) return id
-  const all = LINES.map(l => l.id).filter(x => x.replace(/_\d+$/, '') === base || (base === 'say_next' && x === 'say_map'))
-  const ok = all.filter(x => (!recordedOnly || fileFor(x)) && x !== said.get(base)), pick = ok[Math.floor(rng() * ok.length)] ?? id
-  said.set(base, pick); return pick
+  // After a right answer both kinds are heard: "exactly!" and the kind words of every lesson. Together they never repeat.
+  const key = base === 'right' ? 'yes' : base, all = LINES.map(l => l.id).filter(x => { const b = x.replace(/_\d+$/, ''); return b === base || (base === 'say_next' && x === 'say_map') || (base === 'right' && b === 'yes') })
+  const ok = all.filter(x => (!recordedOnly || fileFor(x)) && x !== said.get(key)), pick = ok[Math.floor(rng() * ok.length)] ?? id
+  said.set(key, pick); return pick
 }
 
 
@@ -63,7 +64,7 @@ const PATIENCE = 3000
 /** How many recordings stay in memory. */
 const KEEP = 320
 /** Heard in every lesson and on every walk. Stories, words and long explanations are not here. */
-const ALWAYS = { letters: recorded.filter(id => /^(yes|say_(next|again|build|trace|hunt|colour|share|map|look))/.test(id)), numbers: recorded.filter(id => /^(yes|num|and|op)_|^say_n_(here|spin|same|away|join|look|put|write)/.test(id)) }
+const ALWAYS = { letters: recorded.filter(id => /^(yes|say_(next|again|build|trace|hunt|colour|share|map|look))/.test(id)), numbers: recorded.filter(id => /^(yes|right|num|and|op)_|^say_n_(here|spin|same|away|join|look|put|write)/.test(id)) }
 
 /** Speaks lines one after another and shows their text. One player is reused, so one tap allows sound on phones. */
 export class Voice {
@@ -116,6 +117,8 @@ export class Voice {
     }
     if (this.stop === end) this.stop = null
   }
+  /** What the speaker button says from now on, without saying it now. */
+  remind(lines: Line[]) { this.last = lines }
   repeat() { if (this.last.length && !this.stop) void this.say(this.last) }
   hush() { this.stop?.(); this.stop = null; this.el.pause(); synth?.cancel() }
 
