@@ -33,8 +33,24 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
   const add = (o: THREE.Object3D, to: THREE.Object3D = world.scene) => { props.push(o); to.add(o); return o }
   const every = (f: (dt: number, t: number) => void) => { ticks.push(f); world.ticks.add(f) }
   const check = () => { if (signal.aborted) throw new Left() }
-  const wait = async (ms: number) => { await new Promise<void>(r => { const t = setTimeout(r, ms); signal.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true }) }); check() }
-  const say = async (ids: Line[], at?: [number, () => void]) => { await voice.say(ids, { signal, at }); check() }
+  /** The explanation or story that runs now, and whether she chose to go on without the rest of it. */
+  type Telling = { gone: boolean; wake: Set<() => void> }
+  let telling: Telling | null = null
+  const pause = (ms: number, now: Telling | null) => new Promise<void>(r => { if (now?.gone || signal.aborted) return r(); const end = () => { clearTimeout(t); now?.wake.delete(end); r() }, t = setTimeout(end, ms); now?.wake.add(end); signal.addEventListener('abort', end, { once: true }) })
+  const wait = async (ms: number) => { await pause(ms, telling); check() }
+  const say = async (ids: Line[], at?: [number, () => void]) => { if (!telling?.gone) await voice.say(ids, { signal, at }); check() }
+  const skipped = () => !!telling?.gone
+  const offerSkip = async (now: Telling, f: () => Promise<void>) => {
+    telling = now; screen.skip(() => { now.gone = true; screen.skip(null); voice.hush(); for (const w of [...now.wake]) w() })
+    try { await f() } finally { if (telling === now) telling = null; screen.skip(null) }
+  }
+  /** Shows how it goes, with a button to go on. After a press nothing is said or waited for any more, so everything reaches its last place at once. */
+  const explain = (f: () => Promise<void>) => offerSkip({ gone: false, wake: new Set() }, f)
+  /** A small scene with the same button. After a press it stops where it is, and what was still to come does not appear. */
+  async function scene(f: (t: { wait: typeof wait; say: typeof say; thing: typeof thing }) => Promise<void>) {
+    const now: Telling = { gone: false, wake: new Set() }, go = () => { check(); if (now.gone) throw new Left() }
+    await offerSkip(now, () => f({ wait: async ms => { await pause(ms, now); go() }, say: async (ids, at) => { go(); await voice.say(ids, { signal, at }); go() }, thing: (...a) => { go(); return thing(...a) } }).catch(e => { if (!(e instanceof Left) || signal.aborted) throw e }))
+  }
   const move = (ms: number, f: (k: number) => void) => new Promise<void>(done => {
     if (signal.aborted) return done()
     let n = 0
@@ -83,7 +99,7 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     screen.light(-1); await say([line]); go.pass()
     await alive(w.id, w.text, script); await say([line, 'yes_1']); return go.clean
   }
-  return { add, every, check, wait, say, move, learn, attempt, person, thing, strike, buildWord, props, today }
+  return { add, every, check, wait, say, explain, scene, skipped, move, learn, attempt, person, thing, strike, buildWord, props, today }
 }
 /** Frees the memory of shapes made for one lesson only. People are kept and used again. */
 export function scrap(o: THREE.Object3D) {

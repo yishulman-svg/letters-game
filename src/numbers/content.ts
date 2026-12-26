@@ -6,17 +6,19 @@ export interface Tale { line: string; task: Task; thing: string }
 export interface Stall { id: string; /** on its sign */ face: string; name: string; tint: string; /** objects used in its exercises */ things: string[]; tales: Tale[] }
 const t = (kind: Kind, a: number, b = 0): Task => ({ kind, a, b })
 
+/** One colour for each thing that is done: on the sign, on the roof of the stall and in the list. */
+export const DOING = { count: '#c46a00', add: '#23864a', sub: '#d0386f', compare: '#2f6fe0', both: '#7c4dff' } as const
 export const STALLS: Stall[] = [
-  { id: 'apples', face: '1 2 3', name: 'עַד חָמֵשׁ', tint: '#e8403f', things: ['tapuach', 'agas', 'tapuz'], tales: [{ line: 'tale_apples_1', task: t('count', 3), thing: 'tapuach' }, { line: 'tale_apples_2', task: t('count', 4), thing: 'tapuach' }] },
-  { id: 'bakery', face: '6–10', name: 'עַד עֶשֶׂר', tint: '#c9812f', things: ['lachmania', 'ugiya'], tales: [{ line: 'tale_bakery_1', task: t('count', 7), thing: 'lachmania' }, { line: 'tale_bakery_2', task: t('count', 8), thing: 'lachmania' }] },
-  { id: 'baskets', face: '2+3', name: 'חִבּוּר עַד עֶשֶׂר', tint: '#ff8a1f', things: ['tapuz', 'limon', 'tapuach'], tales: [{ line: 'tale_baskets_1', task: t('add', 2, 3), thing: 'tapuz' }, { line: 'tale_baskets_2', task: t('add', 4, 2), thing: 'banana' }] },
-  { id: 'doves', face: '5−2', name: 'חִסּוּר עַד עֶשֶׂר', tint: '#3f7df5', things: ['yona'], tales: [{ line: 'tale_doves_1', task: t('sub', 5, 2), thing: 'yona' }, { line: 'tale_doves_2', task: t('sub', 7, 3), thing: 'yona' }] },
-  { id: 'scales', face: '< >', name: 'יוֹתֵר וּפָחוֹת', tint: '#12a594', things: ['limon', 'tapuach'], tales: [{ line: 'tale_scales_1', task: t('compare', 8, 5), thing: 'limon' }, { line: 'tale_scales_2', task: t('compare', 6, 9), thing: 'tapuach' }] },
-  { id: 'crates', face: '11–20', name: 'עַד עֶשְׂרִים', tint: '#d9822b', things: ['tapuz', 'limon'], tales: [{ line: 'tale_crates_1', task: t('count', 14), thing: 'tapuz' }, { line: 'tale_crates_2', task: t('count', 17), thing: 'limon' }] },
-  { id: 'flowers', face: '8+5', name: 'חִבּוּר עַד עֶשְׂרִים', tint: '#ff5fa2', things: ['perach'], tales: [{ line: 'tale_flowers_1', task: t('add', 8, 5), thing: 'perach' }, { line: 'tale_flowers_2', task: t('add', 9, 4), thing: 'perach' }] },
-  { id: 'icecream', face: '12−4', name: 'חִסּוּר עַד עֶשְׂרִים', tint: '#19a3dd', things: ['kartiv'], tales: [{ line: 'tale_icecream_1', task: t('sub', 12, 4), thing: 'kartiv' }, { line: 'tale_icecream_2', task: t('sub', 15, 6), thing: 'kartiv' }] },
-  { id: 'store', face: '100', name: 'עַד מֵאָה', tint: '#7c4dff', things: ['tapuach'], tales: [{ line: 'tale_store_1', task: t('count', 30), thing: 'tapuach' }, { line: 'tale_store_2', task: t('count', 45), thing: 'tapuach' }] },
-  { id: 'train', face: '30+20', name: 'חִבּוּר וְחִסּוּר עַד מֵאָה', tint: '#3fa35a', things: ['tapuz'], tales: [{ line: 'tale_train_1', task: t('add', 30, 20), thing: 'tapuz' }, { line: 'tale_train_2', task: t('sub', 47, 20), thing: 'tapuz' }] },
+  { id: 'apples', face: '1 2 3', name: 'לִסְפֹּר עַד 5', tint: DOING.count, things: ['tapuach', 'agas', 'tapuz'], tales: [{ line: 'tale_apples_1', task: t('count', 3), thing: 'tapuach' }, { line: 'tale_apples_2', task: t('count', 4), thing: 'tapuach' }] },
+  { id: 'bakery', face: '6–10', name: 'לִסְפֹּר עַד 10', tint: DOING.count, things: ['lachmania', 'ugiya'], tales: [{ line: 'tale_bakery_1', task: t('count', 7), thing: 'lachmania' }, { line: 'tale_bakery_2', task: t('count', 8), thing: 'lachmania' }] },
+  { id: 'baskets', face: '2+3', name: 'חִבּוּר עַד 10', tint: DOING.add, things: ['tapuz', 'limon', 'tapuach'], tales: [{ line: 'tale_baskets_1', task: t('add', 2, 3), thing: 'tapuz' }, { line: 'tale_baskets_2', task: t('add', 4, 2), thing: 'banana' }] },
+  { id: 'doves', face: '5−2', name: 'חִסּוּר עַד 10', tint: DOING.sub, things: ['yona'], tales: [{ line: 'tale_doves_1', task: t('sub', 5, 2), thing: 'yona' }, { line: 'tale_doves_2', task: t('sub', 7, 3), thing: 'yona' }] },
+  { id: 'scales', face: '< >', name: 'יוֹתֵר אוֹ פָּחוֹת', tint: DOING.compare, things: ['limon', 'tapuach'], tales: [{ line: 'tale_scales_1', task: t('compare', 8, 5), thing: 'limon' }, { line: 'tale_scales_2', task: t('compare', 6, 9), thing: 'tapuach' }] },
+  { id: 'crates', face: '11–20', name: 'לִסְפֹּר עַד 20', tint: DOING.count, things: ['tapuz', 'limon'], tales: [{ line: 'tale_crates_1', task: t('count', 14), thing: 'tapuz' }, { line: 'tale_crates_2', task: t('count', 17), thing: 'limon' }] },
+  { id: 'flowers', face: '8+5', name: 'חִבּוּר עַד 20', tint: DOING.add, things: ['perach'], tales: [{ line: 'tale_flowers_1', task: t('add', 8, 5), thing: 'perach' }, { line: 'tale_flowers_2', task: t('add', 9, 4), thing: 'perach' }] },
+  { id: 'icecream', face: '12−4', name: 'חִסּוּר עַד 20', tint: DOING.sub, things: ['kartiv'], tales: [{ line: 'tale_icecream_1', task: t('sub', 12, 4), thing: 'kartiv' }, { line: 'tale_icecream_2', task: t('sub', 15, 6), thing: 'kartiv' }] },
+  { id: 'store', face: '100', name: 'לִסְפֹּר עַד 100', tint: DOING.count, things: ['tapuach'], tales: [{ line: 'tale_store_1', task: t('count', 30), thing: 'tapuach' }, { line: 'tale_store_2', task: t('count', 45), thing: 'tapuach' }] },
+  { id: 'train', face: '30+20', name: 'חִבּוּר וְחִסּוּר עַד 100', tint: DOING.both, things: ['tapuz'], tales: [{ line: 'tale_train_1', task: t('add', 30, 20), thing: 'tapuz' }, { line: 'tale_train_2', task: t('sub', 47, 20), thing: 'tapuz' }] },
 ]
 /** Stalls that can be played now. The others stand in the street and open in the coming stages. */
 export const OPEN = ['apples', 'bakery', 'baskets', 'doves', 'scales', 'crates', 'flowers', 'icecream', 'store', 'train']

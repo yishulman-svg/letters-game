@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { STALLS } from '../numbers/content'
+import { DOING, STALLS } from '../numbers/content'
 import { arch, Builder, makeGate } from './gate'
 import { growLeaves, makeGrass } from './look'
 import { HOME_GATE, STALL_PLACES, STEP_LONG, stoneAt } from './stones'
@@ -12,7 +12,7 @@ const GOODS: Record<string, (k: Builder) => void> = {
   bakery(k) { for (const s of [-1, 1]) { k.box('brown', [1.4, 0.07, 0.8], [s * 0.8, 1.06, 0.05]); for (let i = 0; i < 10; i++) { k.ball('crust', 0.125, [s * 0.8 - 0.5 + (i % 5) * 0.25, 1.16, -0.1 + Math.floor(i / 5) * 0.3], [1, 0.8, 1.05]) } } for (let i = 0; i < 4; i++) k.cyl('crust', 0.1, 0.1, 0.95, [-0.6 + i * 0.4, 1.95, -0.62], [0, 0, 0.12], 14) },
   baskets(k) { for (const [x, c, f] of [[-1.05, 'red', 'orange'], [0, 'blue', 'yellow'], [1.05, 'turq', 'orange']] as const) { k.cyl(c, 0.44, 0.33, 0.42, [x, 1.22, 0.05], [0, 0, 0], 24); k.add(new THREE.TorusGeometry(0.42, 0.035, 8, 24, Math.PI), c, [x, 1.42, 0.05]); heap(k, f, x, 1.42, 0.05, 0.75) } },
   doves(k) { k.box('wood', [3.2, 0.09, 0.12], [0, 1.5, 0]); for (const x of [-1.2, 0, 1.2]) k.box('wood', [0.09, 0.5, 0.09], [x, 1.25, 0]); spread(5, (i, u) => { const x = u * 2.7; k.ball('dove', 0.12, [x, 1.67, 0], [1.5, 1, 0.9], [0, 0, 0.2]); k.ball('dove', 0.075, [x + 0.16, 1.79, 0]); k.ball('orange', 0.03, [x + 0.24, 1.78, 0]); k.ball('dove', 0.07, [x - 0.2, 1.64, 0], [1.9, 0.5, 0.8]) }) },
-  scales(k) { k.cyl('gold', 0.3, 0.36, 0.1, [0, 1.08, 0]); k.cyl('gold', 0.05, 0.06, 1, [0, 1.6, 0]); k.box('gold', [2.1, 0.08, 0.08], [0, 2.02, 0], [0, 0, 0.12]); for (const [s, n] of [[-1, 2], [1, 5]]) { const y = 1.32 + s * 0.12; k.cyl('gold', 0.38, 0.22, 0.1, [s, y, 0]); for (const t of [-1, 1]) k.tube('gold', [[s + t * 0.34, y, 0], [s, y + 0.7, 0]], 0.012); for (let i = 0; i < n; i++) k.ball('yellow', 0.115, [s + Math.cos(i * 1.26) * 0.17, y + 0.13, Math.sin(i * 1.26) * 0.17]) } },
+  scales(k) { k.cyl('gold', 0.3, 0.36, 0.1, [0, 1.08, 0]); k.cyl('gold', 0.05, 0.06, 1, [0, 1.6, 0]); k.box('gold', [2.1, 0.08, 0.08], [0, 2.02, 0], [0, 0, 0.12]); for (const [s, n] of [[-1, 5], [1, 2]]) { const y = 1.32 + s * 0.12; k.cyl('gold', 0.38, 0.22, 0.1, [s, y, 0]); for (const t of [-1, 1]) k.tube('gold', [[s + t * 0.34, y, 0], [s, y + 0.7, 0]], 0.012); for (let i = 0; i < n; i++) k.ball('yellow', 0.115, [s + Math.cos(i * 1.26) * 0.17, y + 0.13, Math.sin(i * 1.26) * 0.17]) } },
   crates(k) { for (const s of [-1, 1]) { crate(k, s * 0.95, 1.04, 0, 1.6); for (let i = 0; i < 10; i++) k.ball('orange', 0.12, [s * 0.95 - 0.5 + (i % 5) * 0.25, 1.32, -0.14 + Math.floor(i / 5) * 0.28]) } },
   flowers(k) { spread(5, (i, u) => { const x = u * 2.7, c = ['pink', 'yellow', 'purple', 'coral', 'white'][i]; k.cyl(['turq', 'blue'][i % 2], 0.2, 0.15, 0.4, [x, 1.22, 0.05], [0, 0, 0], 18); for (let j = 0; j < 6; j++) { const a = j * 1.05, r = j ? 0.18 : 0; k.cyl('leaf', 0.015, 0.015, 0.4, [x + Math.cos(a) * r * 0.6, 1.55, 0.05 + Math.sin(a) * r * 0.6], [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], 6); k.ball(c, 0.095, [x + Math.cos(a) * r, 1.78 - r * 0.3, 0.05 + Math.sin(a) * r], [1, 0.75, 1]); k.ball('gold', 0.035, [x + Math.cos(a) * r, 1.85 - r * 0.3, 0.06 + Math.sin(a) * r]) } }) },
   icecream(k) { spread(6, (i, u) => { const x = u * 2.7; k.box(['pink', 'orange', 'lime', 'purple', 'apple', 'turq'][i], [0.24, 0.5, 0.12], [x, 1.5, 0.05], [0, 0, 0], 0.05); k.box('wood', [0.06, 0.24, 0.04], [x, 1.16, 0.05]) }) },
@@ -22,13 +22,15 @@ const GOODS: Record<string, (k: Builder) => void> = {
 const crate = (k: Builder, x: number, y: number, z: number, w = 0.95) => { k.box('wood', [w, 0.08, 0.75], [x, y + 0.03, z]); for (const s of [-1, 1]) { k.box('wood', [w, 0.18, 0.05], [x, y + 0.14, z + s * 0.37]); k.box('wood', [0.05, 0.18, 0.75], [x + s * w / 2, y + 0.14, z]) } }
 const heap = (k: Builder, c: string, x: number, y: number, z: number, s = 1) => { for (let i = 0; i < 9; i++) k.ball(c, 0.12, [x + ((i % 3) - 1) * 0.25 * s, y, z + (Math.floor(i / 3) - 1) * 0.2 * s]); for (let i = 0; i < 4; i++) k.ball(c, 0.12, [x + ((i % 2) - 0.5) * 0.25 * s, y + 0.17, z + (Math.floor(i / 2) - 0.5) * 0.2 * s]) }
 
+const ROOF: Record<string, string> = { [DOING.count]: 'orange', [DOING.add]: 'lime', [DOING.sub]: 'pink', [DOING.compare]: 'blue', [DOING.both]: 'purple' }
 function stall(i: number): THREE.Group {
-  const p = STALL_PLACES[i], k = new Builder(), a = ['red', 'orange', 'turq', 'blue', 'lime', 'purple', 'pink', 'turq', 'purple', 'lime'][i]
+  const p = STALL_PLACES[i], k = new Builder(), a = ROOF[STALLS[i].tint]
   k.box('wood', [3.6, 0.1, 1.15], [0, 0.98, 0]); k.box('stone3', [3.4, 0.94, 0.9], [0, 0.47, 0]); for (const x of [-1.15, 0, 1.15]) k.box(a, [0.95, 0.6, 0.06], [x, 0.5, 0.47])
   for (const x of [-1.85, 1.85]) for (const z of [-0.85, 0.75]) k.cyl('wood', 0.055, 0.065, z > 0 ? 2.5 : 3.05, [x, z > 0 ? 1.25 : 1.52, z], [0, 0, 0], 12)
   for (let n = 0; n < 9; n++) { const x = -1.84 + n * 0.46, c = n % 2 ? 'cream' : a; k.box(c, [0.465, 0.05, 1.95], [x, 2.77, -0.02], [0.3, 0, 0], 0.02); k.cyl(c, 0.232, 0.232, 0.05, [x, 2.44, 0.92], [Math.PI / 2, 0, 0], 20) }
-  GOODS[p.id](k)
-  k.g.position.set(p.centre[0], 0, p.centre[1] - 0.1); return k.bake(p.node)
+  // What is sold has its colours from the beginning: it shows what the stall is about.
+  const goods = new Builder(); GOODS[p.id](goods); for (const b of [k, goods]) b.g.position.set(p.centre[0], 0, p.centre[1] - 0.1)
+  return k.bake(p.node).add(goods.bake('goods', { always: true }))
 }
 /** Houses of Jerusalem stone behind the stalls, each a little different. */
 function houses(from: number, to: number): THREE.Group {

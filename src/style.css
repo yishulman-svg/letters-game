@@ -198,3 +198,14 @@ body.film main::before { height: 6.5vh } body.film main::after { height: 11vh }
 @media (max-height: 480px) and (min-width: 500px) { .card.read { bottom: 58px; padding: 6px 16px; gap: 4px 20px; flex-flow: row wrap; justify-content: center } .read .line { flex: 1 1 auto } .read .foot { width: auto; gap: 14px } #ui .say { font-size: 38px; min-height: 48px } #ui .which .say { width: auto; font-size: 28px; min-height: 48px } .card.trail { padding: 8px 16px 12px; gap: 8px } .book { min-height: 92px } .book img { height: 48px } }
 .parents ul { padding: 0 20px 0 0 } .parents li { margin: 4px 0 }
 body:has(.card.read) .steps { visibility: hidden } /* the picture needs the room */
+/* going on without an explanation */
+#ui .pass-on { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 6px 26px; border-radius: 28px; background: #efe8fb; color: #4a3690; font-size: 24px; flex: none } #ui .pass-on svg { width: 28px; height: 28px } .pass-on b { font-weight: 700 }
+#ui .card.sums.pass { width: auto; left: 50%; right: auto; transform: translateX(-50%); padding: 8px }
+@media (max-height: 480px) { #ui .pass-on { min-height: 46px; font-size: 20px; padding: 4px 18px } }
+/* the stalls in the list: the same picture and colour as on their signs */
+.stops.numbers .stop { box-shadow: inset 0 0 0 3px var(--c); color: var(--c) !important; grid-template-columns: minmax(0, 1fr) } .stops.numbers .stop.done { box-shadow: none; color: #fff !important }
+.stops.numbers .what { display: block; width: min(100%, 190px); margin: auto; padding: 4px 6px; border-radius: 14px; background: #fffdf7 } #ui .stops.numbers .what svg { display: block; width: 100%; height: auto; max-height: 11dvh; margin: 0 }
+.stops.numbers small { font-weight: 700 }
+#ui .again.words { font-size: clamp(22px, 5.4vmin, 32px) !important; white-space: nowrap }
+@media (max-width: 699px) { #ui .stops.numbers .stop { min-height: max(50px, calc((100dvh - 390px) / 5)) } #ui .stops.numbers .what { padding: 2px 6px; border-radius: 10px } #ui .stops.numbers .what svg { max-height: max(24px, calc((100dvh - 390px) / 5 - 46px)) } }
+@media (max-height: 480px) and (min-width: 500px) { #ui .stops.numbers .what { padding: 1px 4px; border-radius: 8px } #ui .stops.numbers .what svg { max-height: 30px } }

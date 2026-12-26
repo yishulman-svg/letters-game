@@ -18,14 +18,14 @@ const told = new Map<string, string>()
 /** One stall: a story, moving and counting, exercises, and writing. Ends quietly if she leaves. True when it is the first time. */
 export async function playStall(setting: Setting, place: Place, level: number, colour: () => void): Promise<boolean> {
   const { world, voice, screen, progress, save, signal } = setting, stall = STALLS.find(s => s.id === place.id)!, steps = STEPS[level - 1]
-  const tools = craft(setting), { add, every, check, wait, say, attempt, strike, today } = tools
+  const tools = craft(setting), { add, every, check, wait, say, explain, scene, skipped, attempt, strike, today } = tools
   let card: SumCard, table: Table
   const newCard = () => card = new SumCard(screen, signal)
   const newTable = () => { table?.end(); return table = new Table(world.camera, add, every, () => card.top, signal) }
   const next = async () => { const a = await card.next().catch(() => { throw new Left() }); check(); return a }
   const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
 
-  const big = ['store', 'train'].includes(stall.id), { lay, show, tidy, two, fill, worth, join } = layer({ table: () => table, say, wait, chime: n => voice.chime(n), big })
+  const big = ['store', 'train'].includes(stall.id), { lay, show, tidy, two, fill, worth, join } = layer({ table: () => table, say, wait, chime: n => { if (!skipped()) voice.chime(n) }, big })
 
   // ---- one exercise, until it is right
   let mouth = false, green = false // the rule of the sign, and what the green button is for, were told in this visit
@@ -56,12 +56,15 @@ export async function playStall(setting: Setting, place: Place, level: number, c
         continue
       }
       if (got === 'help') looked = true
-      else { go.miss(); left = left.filter(x => x !== got); card.wrong(got); if (left.length < 2) left = [right]; await say([sign ? 'say_n_mouth' : 'say_n_together']) }
-      helped = true; newCard()
-      if (row) { // the numbers are counted up to the empty place
-        const from = Math.max(0, Math.min(a, right) - 2); for (let n = from; n <= Math.max(a, right); n++) { if (n === right) { if (b > 0) break; continue } card.draw(strip(t, true, n)); await say(spoken(n)) }
-        await wait(300)
-      } else { if (!table || !table.visible) newTable(); card.exercise(bare || (pair && !sign) ? null : t, true, sign); await show(t, what) }
+      else { go.miss(); left = left.filter(x => x !== got); card.wrong(got); if (left.length < 2) left = [right] }
+      await explain(async () => {
+        if (got !== 'help') await say([sign ? 'say_n_mouth' : 'say_n_together'])
+        helped = true; newCard()
+        if (row) { // the numbers are counted up to the empty place
+          const from = Math.max(0, Math.min(a, right) - 2); for (let n = from; n <= Math.max(a, right); n++) { if (n === right) { if (b > 0) break; continue } card.draw(strip(t, true, n)); await say(spoken(n)) }
+          await wait(300)
+        } else { if (!table || !table.visible) newTable(); card.exercise(bare || (pair && !sign) ? null : t, true, sign); await show(t, what) }
+      })
       newCard(); pad = pose(); void voice.say(look === 'here' ? lines : bare ? ['say_n_many'] : lines, { signal })
     }
     if (write) voice.chime(3); card!.right(right, names?.get(right)); voice.chime(4); if (row) card!.draw(strip(t, true, right, true))
@@ -89,13 +92,16 @@ export async function playStall(setting: Setting, place: Place, level: number, c
         continue
       }
       table.stop(); voice.hush(); if (now() === goal) break
-      go.miss(); misses++; await say(['say_n_together']); table.in('all').forEach((p, i) => { p.slot = i })
-      if (same) { for (const [i, p] of table.in('full').entries()) { p.hop = 1; await say(spoken(i + 1)) } await wait(400) }
-      await count()
-      if (misses > 1) { // shown once, then she does it again
-        for (const p of table.in('all').slice(goal)) table.move(p, 'heap'); while (now() < goal) table.move(table.in('heap')[0], 'all')
-        await wait(500); await count(); await wait(400); for (const p of table.in('all')) table.move(p, 'heap')
-      }
+      go.miss(); misses++
+      await explain(async () => {
+        await say(['say_n_together']); table.in('all').forEach((p, i) => { p.slot = i })
+        if (same) { for (const [i, p] of table.in('full').entries()) { p.hop = 1; await say(spoken(i + 1)) } await wait(400) }
+        await count()
+        if (misses > 1) { // shown once, then she does it again
+          for (const p of table.in('all').slice(goal)) table.move(p, 'heap'); while (now() < goal) table.move(table.in('heap')[0], 'all')
+          await wait(500); await count(); await wait(400); for (const p of table.in('all')) table.move(p, 'heap')
+        }
+      })
       void voice.say(ask, { signal })
     }
     voice.chime(4); for (const p of table.in('all')) p.hop = 1; await say(same ? ['say_n_equal'] : spoken(n)); go.pass(); await wait(300); table.end(); strike(); screen.clear()
@@ -121,7 +127,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     const counting = tale.task.kind === 'count', used = [itemOf(tale.task)], things = mixed(stall.things)
     const some = (n: number) => { const ts = tasks(stall.id, level, n, progress, today, Math.random, used); used.push(...ts.map(itemOf)); return ts }
     screen.activity('story', steps); world.gabiAt([setting.at[0] - 2.9, setting.at[1] + 0.7])
-    await tell(tale, stall.id, { ...tools, chime: n => voice.chime(n), signal, at: setting.at }); strike()
+    await scene(t => tell(tale, stall.id, { ...tools, ...t, chime: n => voice.chime(n), signal, at: setting.at })); strike()
     const first = tale.task
     const opening = await solve(first, level === 1 || counting ? 'objects' : level === 2 ? 'picture' : 'digits', tale.thing, counting ? ['say_n_many'] : question(first))
     const scales = stall.id === 'scales'

@@ -3,6 +3,7 @@ import type { Place } from './map'
 
 /** A round floating letter above a place: bright even while the place is grey, so she can see where to go. */
 export async function makeSign(place: Place): Promise<THREE.Sprite> {
+  if (place.picture) return makeBoard(place)
   const face = place.face ?? place.id
   await document.fonts.load('700 200px Rubik', face)
   const c = document.createElement('canvas'); c.width = c.height = 384
@@ -19,6 +20,29 @@ export async function makeSign(place: Place): Promise<THREE.Sprite> {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, opacity: 0 }))
   s.position.set(...place.sign); s.scale.setScalar(1.75); s.userData.place = place
   return s
+}
+
+/** How wide and high a board is, in metres. A round sign has no size of its own. */
+const BOARD = { w: 3.5, h: 2.45 }
+/** The sign of a stall: a picture of what is done there, and under it the same in words. */
+async function makeBoard(place: Place): Promise<THREE.Sprite> {
+  const W = 700, H = 490, pic = new Image(); pic.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(place.picture!)}`
+  await Promise.all([document.fonts.load('700 100px Rubik', place.title), pic.decode().catch(() => { /* the words remain */ })])
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!
+  const plate = (e: number, r: number, fill: string) => { x.beginPath(); x.roundRect(e, e, W - 2 * e, H - 2 * e - 8, r); x.fillStyle = fill; x.fill() }
+  x.shadowColor = '#2b214066'; x.shadowBlur = 14; x.shadowOffsetY = 6; plate(12, 58, place.tint); x.shadowColor = 'transparent'
+  x.beginPath(); x.roundRect(26, 26, W - 52, 306, [44, 44, 12, 12]); x.fillStyle = '#fffdf7'; x.fill()
+  if (pic.naturalWidth) x.drawImage(pic, 40, 44, 620, 620 * 104 / 240)
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = '700 100px Rubik'
+  x.font = `700 ${Math.floor(Math.min(84, 100 * 620 / x.measureText(place.title!).width))}px Rubik`; x.textBaseline = 'middle'; x.fillText(place.title!, W / 2, 405)
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, opacity: 0 }))
+  s.position.set(...place.sign); s.scale.set(BOARD.w, BOARD.h, 1); s.userData.place = place; s.userData.board = true
+  return s
+}
+/** Size of a sign now. `high`: 1 when she looks from above, where signs grow; boards only as far as their neighbours allow. */
+export function sizeSign(s: THREE.Sprite, near: boolean, high: number, pulse: number) {
+  if (s.userData.board) { const k = (near ? 1.08 : 1) * Math.min(1.85, 1 + high * 0.9) * (1 + (pulse - 1) * 0.5); s.scale.set(BOARD.w * k, BOARD.h * k, 1) } else s.scale.setScalar((near ? 2.2 : 1.75) * (1 + high * 0.9) * pulse)
 }
 
 /** "You are here", for the view from above: a pin whose tip rests on her head. */

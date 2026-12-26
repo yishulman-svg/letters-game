@@ -60,7 +60,7 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
   const sums = node('section', '', page), stalls = STALLS.filter(s => OPEN.includes(s.id)); node('h3', `מספרים: ${stalls.filter(s => starsAt(p, s.id).length).length} מתוך ${stalls.length} דוכנים`, sums)
   const rows = node('div', '', sums, 'letters stalls'), sheet = sorted(p.items)
   for (const s of stalls) {
-    const stars = starsAt(p, s.id), d = node('span', '', rows, stars.length ? 'yes' : ''), name = strip(s.name).replace('חבור', 'חיבור').replace('חסור', 'חיסור'); node('b', s.face, d).dir = 'ltr'; node('small', name, d); node('i', LEVEL_NAMES.map((_, i) => stars.includes(i + 1) ? '●' : '○').join(''), d)
+    const stars = starsAt(p, s.id), d = node('span', '', rows, stars.length ? 'yes' : ''), name = strip(s.name).replace('לספר', 'לספור').replace('חבור', 'חיבור').replace('חסור', 'חיסור'); node('b', s.face, d).dir = 'ltr'; node('small', name, d); node('i', LEVEL_NAMES.map((_, i) => stars.includes(i + 1) ? '●' : '○').join(''), d)
     d.setAttribute('aria-label', `${name}: ${stars.length ? `רמות ${stars.join(', ')}` : 'עוד לא התחילה'}`)
   }
   node('p', `העיגולים מראים אילו רמות הושלמו: ${LEVEL_NAMES.map(strip).join(', ')}.`, sums, 'small')

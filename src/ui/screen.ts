@@ -41,7 +41,7 @@ const STEPS: [Step, string][] = [['story', 'סיפור'], ['do', 'מזיזות �
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
 const button = (cls: string, label: string, html: string, parent?: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
 
-export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string }
+export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string; /** the same, drawn here */ drawing?: string }
 export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'books' | 'games'
 const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['numbers', '12', 'מספרים'], ['books', svg('books'), 'ספרים'], ['games', svg('game'), 'משחקים']]
 
@@ -121,7 +121,7 @@ export class Screen {
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
       if (tab === 'books') { const b = button(`book ${s.state}`, s.label, `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>`, grid); b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id); continue }
-      const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<bdi dir="ltr">${s.face.replace('<', '&lt;')}</bdi><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
+      const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id)
     }
     if (tab === 'games') this.hold(button('grownups', 'להורים: ללחוץ שלוש שניות', '<span>להורים: לחיצה ארוכה</span>', card), 3000, o.parents)
@@ -160,10 +160,18 @@ export class Screen {
     const v = el('div', 'veil', this.root); void v.offsetWidth; v.classList.add('on')
     await new Promise(r => setTimeout(r, 380)); change(); await new Promise(r => setTimeout(r, 260)); v.classList.remove('on'); setTimeout(() => v.remove(), 420)
   }
-  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b dir="${/\d/.test(letter) ? 'ltr' : 'rtl'}">${letter.replace('<', '&lt;')}</b>` } }
+  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>`; this.again.classList.toggle('words', letter.length > 3) } }
   clear() { this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
   /** An empty card for a lesson. */
-  open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; return this.card }
+  open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass); return this.card }
+  private pass: HTMLButtonElement | null = null
+  /** During an explanation: a button on the card to go on without it. It stays there when the card changes. */
+  skip(then: (() => void) | null) {
+    const alone = this.card.classList.contains('pass'); this.pass?.remove(); this.pass = null
+    if (!then) { if (alone) this.clear(); return }
+    const b = this.pass = button('pass-on', 'לדלג על ההסבר', `<b>לְדַלֵּג</b>${svg('skip')}`); b.onclick = then
+    if (this.card.hidden) this.open('sums pass'); else this.card.append(b)
+  }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. `arrows`: she began on her own, and after a few tries they came back to help. */
   trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<{ arrows: boolean }> {

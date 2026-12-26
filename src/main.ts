@@ -41,11 +41,12 @@ import { lampsNear, makeLanterns } from './world/lanterns'
 import { makeFlowers, makeLife } from './world/life'
 import { Post } from './world/post'
 import { CORNER, GATE, isMeadow, KOTEL, leadTo, PLACES, SOUTH, type Place, type Point } from './world/map'
-import { makePin, makeSign } from './world/signs'
+import { makePin, makeSign, sizeSign } from './world/signs'
 import { makeGate } from './world/gate'
 import { makeWalk, villageWalk, type Walk } from './world/walk'
 import { shortest, touches, View, VILLAGE_VIEW } from './world/view'
 import { LEVEL_NAMES, OPEN, STALLS } from './numbers/content'
+import { stallPicture } from './numbers/pictures'
 import { coloured, nextStall, starsAt } from './numbers/plan'
 import { HOME_GATE, STALL_PLACES, STREET, stoneAt, stoneNear } from './world/stones'
 import type { NumberGame } from './numbers/games'
@@ -439,7 +440,7 @@ async function start() {
     const stops = tab === 'letters' ? abc.map(p => ({ id: p.id, face: p.id, label: `האות ${p.id}`, tint: p.tint, state: done.includes(p.id) ? 'done' as const : p === next ? 'next' as const : 'open' as const, stars: starsOf(progress, p.id) }))
       : tab === 'games' ? GAMES
       : tab === 'books' ? [...BOOKS.map(b => ({ id: b.id, face: 'books', label: titleOf(b), tint: b.tint, state: more(bookKey(b.id)), picture: covers().get(b.id) })), ...CHAPTERS.filter(c => told(progress, c.id)).map(c => ({ id: c.id, face: 'film', label: c.title, tint: '#4a55a8', state: 'open' as const }))]
-      : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, state: stars.length ? 'done' as const : s.id === stall ? 'next' as const : 'open' as const, stars } })
+      : tab === 'numbers' ? STALLS.filter(s => OPEN.includes(s.id)).map(s => { const stars = starsAt(progress, s.id); return { id: s.id, face: s.face, label: s.name, tint: s.tint, drawing: stallPicture(s), state: stars.length ? 'done' as const : s.id === stall ? 'next' as const : 'open' as const, stars } })
       : tab === 'vowels' ? MARKS.map(m => ({ id: m.id, face: wear(m.id === 'chataf' ? 'ח' : 'א', m.sign), label: m.name, tint: m.tint, state: more(`m_${m.id}`) }))
         : abc.filter(p => p.id !== 'ץ').map(p => ({ id: p.id, face: p.id, label: `האות ${p.id} בכתב`, tint: p.tint, state: more(`k${p.id}`) }))
     screen.letters(tab, stops, id => {
@@ -520,7 +521,7 @@ async function start() {
     const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
     if (here && !choosing && resting && !isHere(here) && here !== left) { left = here; void waitFor(south).then(ok => { if (ok) left = undefined }) }
     else if (here && !choosing && resting && isHere(here) && (here === wanted || (here !== town.gate && here !== left && !town.done().includes(here.id)))) { if (here === town.gate) { left = here; wanted = null; void cross() } else void arrive(here) }
-    screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.face ?? here.id : null)
+    screen.offer(here && isHere(here) && resting && !lesson && !choosing ? here.title ?? here.face ?? here.id : null)
 
     // Gabi keeps a few steps ahead of her, on the way to the next grey place
     const g = gabi.object.position, next = ahead()
@@ -570,7 +571,7 @@ async function start() {
       const off = Math.hypot(a.x + ax * k - s.position.x, a.y + ay * k - s.position.y, a.z + az * k - s.position.z)
       s.material.opacity += ((lesson ? 0 : shown) * (!view.top && ((k > 0 && k < 0.95 && off < 2) || a.distanceTo(s.position) < 6.5) ? 0 : 1) - s.material.opacity) * Math.min(1, dt * 8)
       s.position.y = place.sign[1] + (calm ? 0 : Math.sin(t * 1.6 + place.sign[0]) * 0.12)
-      s.scale.setScalar((near ? 2.2 : 1.75) * (1 + view.high * 0.9 * view.topZoom) * (isNext && !calm ? 1 + 0.08 * Math.sin(t * 3.4) : 1))
+      sizeSign(s, near, view.high * view.topZoom, isNext && !calm ? 1 + 0.08 * Math.sin(t * 3.4) : 1)
     }
     if (marker.visible) { const k = calm ? 0 : (t * 1.4) % 1; marker.scale.setScalar(0.8 + k * 0.7); (marker.material as THREE.MeshBasicMaterial).opacity = 0.95 - k * 0.6 }
 

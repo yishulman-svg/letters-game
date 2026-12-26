@@ -1,6 +1,6 @@
 /** The toy map in game coordinates: x = east, z = south. Matches blender/world.py and south.py, where y = -z. */
 export type Point = [number, number]
-export interface Place { id: string; node: string; /** centre of its colour */ centre: Point; /** where she stops */ stand: Point; /** floating letter */ sign: [number, number, number]; tint: string; /** lesson camera: how far to the side, to see past a building */ aside?: number; /** what its sign shows, when that is not the id */ face?: string }
+export interface Place { id: string; node: string; /** centre of its colour */ centre: Point; /** where she stops */ stand: Point; /** floating letter */ sign: [number, number, number]; tint: string; /** lesson camera: how far to the side, to see past a building */ aside?: number; /** what its sign shows, when that is not the id */ face?: string; /** what is learned there, in words, and the same as a picture: then it has a wide sign */ title?: string; picture?: string }
 export type Box = [number, number, number, number, number]
 export type Round = [number, number, number, number]
 /** What walking needs to know about a world. `grid`: west edge, north edge, columns and rows of half a step. */

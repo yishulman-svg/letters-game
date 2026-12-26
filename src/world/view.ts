@@ -4,8 +4,10 @@ import { cameraLift, type Walk } from './walk'
 
 /** The usual storybook view: low, from the south. Turning, tilting and coming closer start from here. */
 export const HOME = { pitch: Math.atan2(3.1, 8.6), dist: Math.hypot(3.1, 8.6) }
-const HEAD = 1.2, LIFTED = 1.15, TOP = { pitch: 1.28, dist: 44 }
+const HEAD = 1.2, LIFTED = 1.15, FLAT = 0.12, STEEP = 1.2, STEPS = [FLAT, 0.22, HOME.pitch, 0.5, 0.65, 0.8, 0.95, LIFTED], TOP = { pitch: 1.28, dist: 44 }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+/** 0 in the usual low view, 1 when looking steeply down */
+const steepness = (pitch: number) => clamp((pitch - HOME.pitch) / (LIFTED - HOME.pitch), 0, 1), further = (pitch: number) => 1 + 0.18 * steepness(pitch)
 /** The shortest way round from one angle to another. */
 export const shortest = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const compassTurned = (yaw: number) => Math.abs(shortest(0, yaw)) > 0.12
@@ -16,7 +18,10 @@ export class View {
   yaw = 0; pitch = HOME.pitch; zoom = 1
   top = false; topZoom = 1; focus: Point = [0, 0]
   private now = { x: 0, z: 0, y: 1.9, yaw: 0, pitch: HOME.pitch, dist: HOME.dist, fwd: 1.5 }
-  private lift = 0; private lifted = 0; private wait = 0
+  /** the height that is shown: her own `pitch`, or higher when a building would hide her */
+  private seen = HOME.pitch; private shown = HOME.pitch; private wait = 0
+  /** seconds in which the picture still follows the finger closely; after that it only drifts */
+  private hand = 0
   /** 0 on the ground, 1 when looking from above */
   high = 0
   /** the land she is in: where a building hides her, and how far the view from above may move */
@@ -27,7 +32,12 @@ export class View {
 
   /** A finger moved by this share of the screen. */
   drag(dx: number, dy: number) {
-    if (!this.top) { this.yaw -= dx * 4; this.pitch = clamp(this.pitch + dy * 1.8, 0.12, 1.2); return }
+    if (!this.top) {
+      this.yaw -= dx * 4
+      // Going up starts from what she sees, also when the view already rose over a building.
+      if (dy) { this.pitch = clamp((dy > 0 ? Math.max(this.pitch, this.seen) : this.pitch) + dy * 1.8, FLAT, STEEP); this.wait = 0; this.hand = 0.6 }
+      return
+    }
     const across = this.topDist * 2 * Math.tan(this.camera.fov * Math.PI / 360), s = Math.sin(this.yaw), c = Math.cos(this.yaw), aspect = this.camera.aspect
     this.pan((-dx * c * aspect - dy * s) * across, (dx * s * aspect - dy * c) * across)
   }
@@ -42,18 +52,19 @@ export class View {
 
   update(dt: number, [x, z]: Point, o: { far: number; lesson: boolean; aside: number; snap: boolean }) {
     const n = this.now, cam = this.camera, ease = o.snap ? 1 : 1 - Math.exp(-dt * 4), quick = o.snap ? 1 : 1 - Math.exp(-dt * 9)
-    let pitch = o.lesson ? HOME.pitch : this.pitch, dist = HOME.dist * o.far * (o.lesson ? 1 : this.zoom)
+    const held = (this.hand -= dt) > 0
+    const base = HOME.dist * o.far * (o.lesson ? 1 : this.zoom)
     if ((this.wait -= dt) <= 0) {
       this.wait = 0.12
-      this.lifted = o.lesson || this.top ? 0 : Math.max(this.ground.lift(x, z, this.yaw, pitch, dist), this.hidden(from.set(x, 1.4, z), this.spot(to, x, HEAD, z, this.yaw, pitch, dist)) ? 1 : 0)
+      this.seen = o.lesson ? HOME.pitch : this.top ? this.pitch : this.clear(x, z, base)
     }
-    this.lift += (this.lifted - this.lift) * (o.snap ? 1 : 1 - Math.exp(-dt * 3))
-    const up = Math.max(LIFTED, pitch); dist *= 1 + 0.18 * this.lift; pitch += (up - pitch) * this.lift
-    const steep = clamp((pitch - HOME.pitch) / (LIFTED - HOME.pitch), 0, 1)
+    // By itself the view rises and sinks softly; under a finger it follows at once.
+    this.shown += ((o.lesson ? HOME.pitch : Math.max(this.seen, this.pitch)) - this.shown) * (o.snap || held ? 1 : 1 - Math.exp(-dt * 3))
+    const pitch = this.shown, steep = steepness(pitch), dist = base * further(pitch)
     let goal = { x: x + o.aside, z, y: 1.9 - 1.1 * steep, pitch, dist, fwd: 1.5 - 1.3 * steep }
     if (this.top) goal = { x: this.focus[0], z: this.focus[1], y: 0, pitch: TOP.pitch, dist: this.topDist, fwd: 0 }
     this.high += ((this.top ? 1 : 0) - this.high) * ease
-    for (const k of ['x', 'z', 'y', 'fwd'] as const) n[k] += (goal[k] - n[k]) * (this.top && this.high > 0.9 ? quick : ease)
+    for (const k of ['x', 'z', 'y', 'fwd'] as const) n[k] += (goal[k] - n[k]) * (this.top ? (this.high > 0.9 ? quick : ease) : held && (k === 'y' || k === 'fwd') ? quick : ease)
     n.pitch += (goal.pitch - n.pitch) * (this.high > 0.1 && this.high < 0.9 ? ease : quick); n.dist += (goal.dist - n.dist) * ease
     n.yaw += o.lesson ? shortest(n.yaw, 0) * ease : (this.yaw - n.yaw) * quick
     if (o.lesson) this.yaw = Math.round(n.yaw / (2 * Math.PI)) * 2 * Math.PI
@@ -61,6 +72,17 @@ export class View {
     at.set(n.x - Math.sin(n.yaw) * n.fwd, n.y, n.z - Math.cos(n.yaw) * n.fwd)
     if (this.film) { cam.position.lerp(this.film.pos, this.film.k); at.lerp(this.film.look, this.film.k) }
     cam.lookAt(at)
+  }
+  /**
+   * Her own height, or the next step up where nothing hides her. The steps are the same wherever the finger is,
+   * so a higher wish never gives a lower view: the picture always goes the way of the finger.
+   */
+  private clear(x: number, z: number, base: number): number {
+    for (let i = Math.max(0, STEPS.filter(p => p <= this.pitch).length - 1); i < STEPS.length - 1; i++) {
+      const p = STEPS[i], dist = base * further(p)
+      if (!this.ground.lift(x, z, this.yaw, p, dist) && !this.hidden(from.set(x, 1.4, z), this.spot(to, x, HEAD, z, this.yaw, p, dist))) return Math.max(this.pitch, p)
+    }
+    return Math.max(this.pitch, LIFTED)
   }
   private spot(v: THREE.Vector3, x: number, y: number, z: number, yaw: number, pitch: number, dist: number) {
     const back = Math.cos(pitch) * dist
@@ -74,11 +96,11 @@ const from = new THREE.Vector3(), to = new THREE.Vector3(), at = new THREE.Vecto
 /** One finger turns, two fingers come closer or turn, the wheel comes closer. A short touch without moving is a tap. */
 export function touches(el: HTMLElement, view: View, on: { free(): boolean; tap(x: number, y: number): void; turned(): void }) {
   const down = new Map<number, { x: number; y: number; x0: number; y0: number }>()
-  let moved = false
+  let moved = false, tilting = false
   const two = () => { const [a, b] = [...down.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x) } }
   el.addEventListener('pointerdown', e => {
     if (e.button || !on.free()) return
-    if (!down.size) moved = false
+    if (!down.size) moved = tilting = false
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); if (down.size > 1) moved = true
     try { el.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
   })
@@ -90,7 +112,11 @@ export function touches(el: HTMLElement, view: View, on: { free(): boolean; tap(
     if (down.size === 2) {
       const was = two(); p.x = e.clientX; p.y = e.clientY; const now = two()
       view.closer(now.d / was.d); view.turn(shortest(was.a, now.a))
-    } else if (down.size === 1) { view.drag((e.clientX - p.x) / innerWidth, (e.clientY - p.y) / innerHeight); p.x = e.clientX; p.y = e.clientY }
+    } else if (down.size === 1) {
+      // Turning sideways with a finger that shakes a little does not tilt. The map from above follows the finger everywhere.
+      if (!tilting && !view.top) { const across = Math.abs(e.clientX - p.x0), along = Math.abs(e.clientY - p.y0); if (along > 12 && along > across * 0.5) { tilting = true; p.y = e.clientY } }
+      view.drag((e.clientX - p.x) / innerWidth, tilting || view.top ? (e.clientY - p.y) / innerHeight : 0); p.x = e.clientX; p.y = e.clientY
+    }
   })
   const up = (e: PointerEvent) => { const p = down.get(e.pointerId); if (!p) return; down.delete(e.pointerId); if (e.type === 'pointerup' && !moved && on.free()) on.tap(e.clientX, e.clientY) }
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)

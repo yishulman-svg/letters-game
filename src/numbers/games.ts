@@ -41,7 +41,7 @@ function wheel(card: HTMLElement, numbers: number[], stop: number, signal: Abort
 
 /** Plays one number game to its end. Nothing is timed, and nothing is lost by a wrong answer. */
 export async function playNumberGame(setting: Setting, game: NumberGame): Promise<boolean> {
-  const { screen, voice, signal, world, progress } = setting, { add, every, check, say, wait, attempt, strike, today } = craft(setting), level = progress.numbers
+  const { screen, voice, signal, world, progress } = setting, { add, every, check, say, explain, skipped, wait, attempt, strike, today } = craft(setting), level = progress.numbers
   const answer = (n: number) => { if (import.meta.env.DEV) Object.assign(window, { ANSWER: n }) }
   try {
     world.pose('idle'); screen.activity('solve', ONE); screen.tint('#7c4dff')
@@ -58,15 +58,15 @@ export async function playNumberGame(setting: Setting, game: NumberGame): Promis
         void voice.say([...intro, 'say_n_spin'], { signal }); intro = []
         await wheel(card, numbers, step, signal, () => voice.chime(1)); check()
         const c = new SumCard(screen, signal, 'high'); c.exercise(t); c.choices(options(t, 3)); answer(right)
-        const lines: Line[] = ['say_n_land', ...ask(t)]; void voice.say(lines, { signal }); let walked = false
-        /** Counting on from where she stands, one stone after another. Ten is one long step. */
-        const walk = async () => { walked = true; if (step === 10) { await go(right); await say(spoken(right)) } else for (let i = n + 1; i <= right; i++) { await go(i); voice.chime(Math.min(5, i - n - 1)); await say(spoken(i)) } }
+        const lines: Line[] = ['say_n_land', ...ask(t)]; void voice.say(lines, { signal }); let reached = n
+        /** Counting on from where she stands, one stone after another. Ten is one long step. If she skips it she stays where she is, and goes on from there later. */
+        const walk = async () => { if (step === 10) { if (skipped()) return; await go(reached = right); await say(spoken(right)) } else for (let i = reached + 1; i <= right; i++) { if (skipped()) return; await go(i); reached = i; if (skipped()) return; voice.chime(Math.min(5, i - n - 1)); await say(spoken(i)) } }
         for (;;) {
           const got = await c.next().catch(() => { throw new Left() }); check(); if (got === right) break
           if (typeof got !== 'number') continue
-          tried.miss(); c.wrong(got); voice.hush(); await say(['say_n_together']); if (!walked) await walk(); void voice.say(lines, { signal })
+          tried.miss(); c.wrong(got); voice.hush(); await explain(async () => { await say(['say_n_together']); if (reached < right) await walk() }); void voice.say(lines, { signal })
         }
-        voice.hush(); c.right(right); voice.chime(4); tried.pass(); if (!walked) await walk(); await say(solved(t)); n = right
+        voice.hush(); c.right(right); voice.chime(4); tried.pass(); if (reached < right) await walk(); await say(solved(t)); n = right
         if (n % 10 === 0 && n < to) { world.pose('cheer'); await say(['track_ten']); world.pose('idle') }
         await wait(250)
       }
