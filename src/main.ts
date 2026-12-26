@@ -382,7 +382,7 @@ async function start() {
   /** Through the gate into the other world, or straight to one of its places. Behind the curtain the worlds change over. */
   const cross = async (to?: Place): Promise<boolean> => {
     if (travelling) return false
-    if (town === letters && far100.state !== 'ready') { if (!(await waitFor(far100))) return false; await Promise.race([post.prepare(scene, camera), new Promise(r => setTimeout(r, 1500))]); if (travelling) return false }
+    if (town === letters && far100.state !== 'ready') { if (!(await waitFor(far100))) return false; await Promise.race([post.prepare(scene, camera).then(() => post.warm(numbers!.group)), new Promise(r => setTimeout(r, 1800))]); if (travelling) return false }
     const next = town === letters ? numbers! : letters, door = next.gate.stand, at: Point = to ? [to.stand[0] - 2.5, to.stand[1] + 1] : [door[0] + (next === letters ? 0.6 : 1.8), door[1] + 1.6], first = next !== letters && !coloured(progress).length
     travelling = true; ++trip; path = []; keys.clear(); wanted = null; marker.visible = false; screen.offer(null); voice.hush(); lookDown(false)
     await screen.curtain(() => {
