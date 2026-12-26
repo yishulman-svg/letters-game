@@ -23,6 +23,8 @@ const ICON: Record<string, string> = {
   nenvelopes: '<rect x="2" y="5" width="20" height="14" rx="2.500" fill="#ffe0b0"/><path d="M3 6.500l9 7 9-7" fill="none" stroke="#ff8a1f" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.500" r="5" fill="#ff8a1f"/><path d="M12 11v5M9.500 13.500h5" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>',
   corner: '<rect x="3" y="10" width="18" height="11" rx="2" fill="#ff7fb0"/><rect x="2" y="7" width="20" height="5" rx="1.5" fill="#e8407f"/><path d="M12 7v14" stroke="#ffc93c" stroke-width="3"/><path d="M12 7C6 7 6 1.5 9 2.2 11 2.7 12 7 12 7s1-4.3 3-4.800C18 1.5 18 7 12 7z" fill="#ffc93c"/>',
   help: '<path d="M8.2 9a3.8 3.8 0 1 1 5.600 3.300c-1.200.7-1.800 1.300-1.800 2.700" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.800" r="1.600" fill="currentColor"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7.500" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  talk: '<path d="M5 4.500h14a2.500 2.500 0 0 1 2.500 2.500v7a2.500 2.500 0 0 1-2.500 2.500h-7L7 20.500v-4H5A2.500 2.500 0 0 1 2.500 14V7A2.500 2.500 0 0 1 5 4.500z" fill="currentColor"/><path d="M8 10.500h.01M12 10.500h.01M16 10.500h.01" stroke="#fffdf7" stroke-width="2.600" stroke-linecap="round"/>',
   heart: '<path d="M12 20.500C3 14 2.500 8.500 5.500 6c2.500-2 5.300-.8 6.500 1.700C13.200 5.200 16 4 18.500 6c3 2.500 2.500 8-6.500 14.500z" fill="#e8407f"/>',
   flag: '<path d="M6 21.500V3" stroke="#8a5230" stroke-width="2.200" stroke-linecap="round"/><path d="M6 3.500c4-2 7 2 13 .3-1.600 2.700-1.600 5 0 7.700-6 1.700-9-2.300-13-.3z" fill="#e8407f"/>',
   books: '<path d="M3 5.500c3.500-.8 6.500-.3 9 1.600v13c-2.500-1.900-5.500-2.400-9-1.600z" fill="#19b5a5"/><path d="M21 5.500c-3.500-.8-6.500-.3-9 1.600v13c2.500-1.900 5.500-2.400 9-1.600z" fill="#ff8a1f"/>',
@@ -53,6 +55,8 @@ export interface Stop { id: string; /** what is written on it */ face: string; l
 export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'books' | 'games'
 const TABS: [Tab, string, string][] = [['letters', 'א', 'אוֹתִיוֹת'], ['vowels', 'אָ', 'נִקּוּד'], ['script', 'א', 'כְּתָב'], ['numbers', '12', 'מִסְפָּרִים'], ['books', svg('books'), 'סְפָרִים'], ['games', svg('game'), 'מִשְׂחָקִים']]
 
+/** The words of the button that plays the place once more: always the words that are seen on it. */
+export const againLabel = (on: string) => on.length === 1 ? `לשחק באות ${on}` : `לשחק: ${on}`
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
   private note = document.querySelector<HTMLElement>('#note')!
@@ -105,9 +109,9 @@ export class Screen {
 
   /** The first tap also lets the browser play sound. */
   start(): Promise<'play' | 'help'> {
-    const b = button('start', 'בואי נשחק', svg('play'), this.root), how = button('how', 'איך משחקים?', `${svg('help')}<span>אֵיךְ מְשַׂחֲקִים?</span>`, this.root)
+    const box = el('div', 'begin', this.root), b = button('start', 'בואי נשחק', svg('play'), box), how = button('how', 'איך משחקים?', `${svg('help')}<span>אֵיךְ מְשַׂחֲקִים?</span>`, box)
     b.focus()
-    return new Promise(done => { const go = (x: 'play' | 'help') => { b.remove(); how.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help') })
+    return new Promise(done => { const go = (x: 'play' | 'help') => { box.remove(); this.bar.hidden = false; this.activity(null); done(x) }; b.onclick = () => go('play'); how.onclick = () => go('help') })
   }
   /** `plan` = the steps of this lesson, when it does not have all four. */
   activity(step: Step | null, plan: Step[] = ['story', 'trace', 'hunt', 'build']) {
@@ -127,11 +131,11 @@ export class Screen {
       levels.style.setProperty('--n', String(o.levels.length))
       for (const l of o.levels.map((name, i) => ({ id: i + 1, name }))) { const b = button(`level${l.id === o.hint ? ' hint' : ''}`, `רמה ${l.id}: ${l.name}`, `<i>${'★'.repeat(l.id)}</i><span>${l.name}</span>`, levels); b.setAttribute('aria-pressed', String(l.id === o.level)); b.onclick = () => o.setLevel(l.id) }
     }
-    const grid = el('div', `stops ${tab}`, card)
+    const grid = el('div', `stops ${tab}`, card), told = (s: Stop) => s.state === 'done' ? `${s.label}, הושלם` : s.label, tick = (s: Stop) => s.state === 'done' ? `<i class="tick">${svg('check')}</i>` : ''
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
-      if (tab === 'books') { const b = button(`book ${s.state}`, s.label, `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>`, grid); b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id); continue }
-      const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
+      if (tab === 'books') { const b = button(`book ${s.state}`, told(s), `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>${tick(s)}`, grid); b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id); continue }
+      const b = button(`stop ${s.state}`, told(s), tick(s) + (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
       b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id)
     }
     more(grid)
@@ -171,7 +175,7 @@ export class Screen {
     const v = el('div', 'veil', this.root); void v.offsetWidth; v.classList.add('on')
     await new Promise(r => setTimeout(r, 380)); change(); await new Promise(r => setTimeout(r, 260)); v.classList.remove('on'); setTimeout(() => v.remove(), 420)
   }
-  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>`; this.again.classList.toggle('words', letter.length > 3) } }
+  offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>`; this.again.setAttribute('aria-label', againLabel(letter)); this.again.classList.toggle('words', letter.length > 3) } }
   clear() {
     const inside = this.card.contains(document.activeElement); if (inside) queueMicrotask(() => { if (document.activeElement === document.body && !this.map.hidden) this.map.focus({ preventScroll: true }) })
     this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren()
@@ -186,9 +190,9 @@ export class Screen {
   private pass: HTMLButtonElement | null = null
   private bubble: HTMLButtonElement | null = null
   /** Somebody would like to say something. It floats over their head and never stands in the way; `null` takes it away. */
-  wonder(kind: 'ask' | 'know' | null, who = '', then = () => {}) {
+  wonder(kind: 'ask' | 'know' | 'hi' | null, who = '', then = () => {}) {
     this.bubble?.remove(); this.bubble = null; if (!kind) return
-    const b = this.bubble = button(`bubble ${kind}`, kind === 'ask' ? `${who} רוצה לשאול אותך משהו` : `${who} רוצה לספר לך משהו`, kind === 'ask' ? '<b>?</b>' : svg('heart'), this.root); b.onclick = then
+    const b = this.bubble = button(`bubble ${kind}`, kind === 'ask' ? `${who} רוצה לשאול אותך משהו` : kind === 'hi' ? 'לומר שלום' : `${who} רוצה לספר לך משהו`, kind === 'ask' ? '<b>?</b>' : svg(kind === 'hi' ? 'talk' : 'heart'), this.root); b.onclick = then
   }
   /** Where the bubble floats, in points of the screen. It keeps clear of the buttons above and the words below. */
   float(x: number, y: number) { if (this.bubble) this.bubble.style.transform = `translate(${Math.round(Math.max(86, Math.min(innerWidth - 86, x)))}px, ${Math.round(Math.max(150, Math.min(innerHeight - 130, y)))}px) translate(-50%, -100%)` }

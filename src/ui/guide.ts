@@ -27,6 +27,7 @@ export const PAGES: Page[] = [
     { icon: svg('do'), line: 'help_things' },
   ] },
   { title: 'מָה עוֹד יֵשׁ בַּכְּפָר?', rows: [
+    { icon: svg('talk'), line: 'help_talk' },
     { icon: svg('flag'), line: 'help_trip' },
     { icon: svg('moon'), line: 'help_day' },
   ] },
@@ -40,7 +41,7 @@ const TEXT = new Map(LINES.map(l => [l.id, l.text]))
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e }
 
 /** Shows the pages and reads them aloud, one row after another. A tap on a row reads only that row. Returns a way to stop the reading. */
-export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<void>; hush(): void }, close: () => void, hello = false): () => void {
+export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<void>; hush(): void }, close: () => void, hello = false, /** false: this browser forgets everything */ kept = true): () => void {
   let at = 0, turn = 0
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'איך משחקים')
   const read = async (rows: [HTMLElement, string][]) => {
@@ -60,6 +61,7 @@ export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<
     for (const r of rows) r[0].onclick = () => void read([r])
     more(list)
     if (last) node('p', 'grown-note', card, 'להורים: ההתקדמות נשמרת רק במכשיר הזה. לדף ההורים: פותחים את המפה, בוחרים ״משחקים״ ולוחצים לחיצה ארוכה על ״להורים״.')
+    if (last && !kept) node('p', 'grown-note warn', card, 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.')
     const foot = node('div', 'foot', card), back = node('button', 'plain', foot, 'חֲזָרָה'), dots = node('span', 'pages', foot, PAGES.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')), next = node('button', 'plain main', foot, last ? 'בּוֹאִי נְשַׂחֵק!' : 'הָלְאָה')
     dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `עמוד ${at + 1} מתוך ${PAGES.length}`)
     back.type = next.type = 'button'; back.style.visibility = at ? '' : 'hidden'

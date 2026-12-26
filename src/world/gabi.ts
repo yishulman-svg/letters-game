@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { paint } from './look'
 
 /** Gabi the turtle, modelled in code: rounded shell with raised plates, scarf, and legs that paddle as he walks. */
-export function makeGabi(): { object: THREE.Group; move: (t: number, speed: number, calm: boolean) => void } {
+export function makeGabi(): { object: THREE.Group; move: (t: number, speed: number, calm: boolean) => void; /** a small jump for joy */ hop(): void } {
   const g = new THREE.Group(), body = new THREE.Group()
   g.add(body)
   const mats = new Map<string, THREE.MeshStandardMaterial>()
@@ -41,13 +41,14 @@ export function makeGabi(): { object: THREE.Group; move: (t: number, speed: numb
     const l = new THREE.Group(); l.position.set(x, 0.28, z); body.add(l)
     ball(skin, 0.13, [0, -0.12, 0.02], [0.95, 1.2, 1.15], l); return l
   })
-  paint(g, { animated: true })
+  paint(g, { animated: true }); let from = -1, joy = false
   return {
-    object: g,
+    object: g, hop() { joy = true },
     move(t, speed, calm) {
       const k = Math.min(1, speed / 2)
       legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 13 + (i % 3 ? Math.PI : 0)) * 0.6 * k })
       body.position.y = calm ? 0 : Math.abs(Math.sin(t * 13)) * 0.035 * k + Math.sin(t * 2) * 0.008
+      if (joy) { joy = false; from = t } const j = (t - from) / 1.1; if (from >= 0 && j >= 0 && j < 1) { if (!calm) body.position.y += Math.abs(Math.sin(j * Math.PI * 2)) * 0.22 * (1 - j * 0.5) } else from = -1
       body.rotation.z = calm ? 0 : Math.sin(t * 6.5) * 0.045 * k
       head.rotation.y = calm ? 0 : Math.sin(t * 0.9) * 0.22 * (1 - k); head.rotation.z = calm ? 0 : Math.sin(t * 1.3) * 0.06 * (1 - k)
     },

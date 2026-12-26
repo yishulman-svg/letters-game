@@ -113,7 +113,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     }
     canvas.addEventListener('pointerdown', press); signal.addEventListener('abort', () => { canvas.removeEventListener('pointerdown', press); tap?.(items[0]) }, { once: true })
     const next = () => new Promise<typeof items[0]>(r => { tap = r })
-    const ask = [isEnd ? 'say_hunt_end' : 'say_hunt', syl]; let left = 3
+    void voice.ready?.(items.map(x => `obj_${x.id}`)); const ask = [isEnd ? 'say_hunt_end' : 'say_hunt', syl]; let left = 3
     // First every thing says its name; an early tap is welcome and simply cuts this short.
     let first: typeof items[0] | null = null, picked = next().then(x => { first = x; voice.hush(); return x })
     void voice.say(ask, { signal }).then(async () => { for (const x of items) { if (first || signal.aborted) return; x.hop = 1; await voice.say([`obj_${x.id}`], { signal }) } if (!first && !signal.aborted) await voice.say(ask, { signal }) })

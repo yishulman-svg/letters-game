@@ -23,6 +23,30 @@ export const choiceOf = (topic: Choosing, value?: string): Choice | undefined =>
 export const plainAnswer = (topic: Choosing, value: string): string => choiceOf(topic, value)?.plain ?? value
 /** What a word means: one of the ready answers however it is spelled, or the word itself. */
 export const meaning = (topic: Choosing, word: string): string => CHOICES[topic].find(c => c.plain === word || strip(c.text) === word)?.id ?? word
+/** What anybody says when there is nothing to ask. Never the same twice in a row. */
+export const HELLOS = {
+  any: ['hi_1', 'hi_2', 'hi_3', 'hi_4', 'hi_5', 'hi_6', 'hi_7', 'hi_8', 'hi_9', 'hi_10', 'hi_11', 'hi_12'], evening: ['hi_e1', 'hi_e2'],
+  gabi: ['hi_g1', 'hi_g2', 'hi_g3', 'hi_g4'], wind: ['hi_w1', 'hi_w2'],
+}
+export const HELLO_LINES: [string, string][] = [
+  ['hi_1', 'שָׁלוֹם! כֵּיף לִרְאוֹת אוֹתָךְ.'], ['hi_2', 'הֵי! אֵיזֶה יוֹם יָפֶה הַיּוֹם.'], ['hi_3', 'בְּרוּכָה הַבָּאָה! טוֹב שֶׁבָּאת.'],
+  ['hi_4', 'שָׁלוֹם שָׁלוֹם! כָּאן יָפֶה יוֹתֵר כְּשֶׁאַתְּ בָּאָה.'], ['hi_5', 'רָאִית כַּמָּה צְבָעִים חָזְרוּ? זֶה בִּזְכוּתֵךְ!'], ['hi_6', 'שָׁלוֹם! תּוֹדָה שֶׁאַתְּ עוֹזֶרֶת לָנוּ.'],
+  ['hi_7', 'אֵיזֶה כֵּיף שֶׁעָצַרְתְּ לְהַגִּיד שָׁלוֹם!'], ['hi_8', 'שָׁלוֹם! שֶׁיִּהְיֶה לָךְ יוֹם נִפְלָא.'], ['hi_9', 'הֵי! בְּדִיּוּק חָשַׁבְתִּי עָלַיִךְ.'],
+  ['hi_10', 'נָעִים לְטַיֵּל פֹּה, נָכוֹן?'], ['hi_11', 'רוּחַ נְעִימָה הַיּוֹם! מַתְאִים לְטִיּוּל.'], ['hi_12', 'שָׁלוֹם! נִתְרָאֶה שׁוּב בְּקָרוֹב.'],
+  ['hi_e1', 'עֶרֶב טוֹב! רָאִית אֵיךְ הַפָּנָסִים מְאִירִים?'], ['hi_e2', 'עֶרֶב טוֹב! נָעִים לִרְאוֹת אוֹתָךְ.'],
+  ['hi_g1', 'אֲנִי כָּאן אִתָּךְ! לְאָן נֵלֵךְ?'], ['hi_g2', 'אֲנִי לֹא מְמַהֵר. אֲנִי צָב!'], ['hi_g3', 'אֵיזֶה כֵּיף לְטַיֵּל אִתָּךְ!'], ['hi_g4', 'הַשִּׁרְיוֹן שֶׁלִּי מַבְרִיק הַיּוֹם, נָכוֹן?'],
+  ['hi_w1', 'הֵי! בּוֹאִי נָעוּף יַחַד בָּרוּחַ!'], ['hi_w2', 'אֲנִי כְּבָר לֹא מְפַזֶּרֶת צְבָעִים. מַבְטִיחָה!'],
+  ['help_talk', 'פָּגַשְׁתְּ מִישֶׁהוּ בַּדֶּרֶךְ? לַחֲצִי עָלָיו, וְתוּכְלוּ לְדַבֵּר.'],
+]
+/** Chooses what to say: everything is heard once before anything comes back. `knows`: lines about what she told them. */
+export function greeter(rng: () => number = Math.random) {
+  let used: string[] = []
+  return (who: 'any' | 'gabi' | 'wind', { evening = false, knows = [] as string[] } = {}): string => {
+    const all = who === 'any' ? [...HELLOS.any.filter(l => !evening || !['hi_2', 'hi_8', 'hi_11'].includes(l)), ...(evening ? HELLOS.evening : []), ...knows] : HELLOS[who]
+    let left = all.filter(l => !used.includes(l)); if (!left.length) { const last = used[used.length - 1]; used = used.filter(l => !all.includes(l) || l === last); left = all.filter(l => l !== last) }
+    const line = left[Math.floor(rng() * left.length)]; used = [...used.filter(l => l !== line), line]; return line
+  }
+}
 export const TALK_LINES: [string, string][] = [
   ['talk_name', 'אֵיךְ קוֹרְאִים לָךְ?'], ['talk_write', 'כִּתְבִי אֶת הַשֵּׁם שֶׁלָּךְ, אוֹת אַחַר אוֹת.'], ['talk_is_it', 'זֶה הַשֵּׁם שֶׁלָּךְ?'],
   ['talk_fix', 'רוֹצָה לְשַׁנּוֹת אוֹת? גְּעִי בָּהּ.'], ['talk_name_ty', 'נָעִים מְאוֹד! תָּלִיתִי שֶׁלֶט בַּפִּנָּה שֶׁלָּךְ.'],

@@ -1,4 +1,5 @@
 import { asked, type Line } from '../audio/voice'
+import { inkOn } from '../ui/tone'
 import { craft, Left, type Setting } from '../activities/craft'
 import { wonLine } from '../activities/games'
 import { isMastered } from '../learning/mastery'
@@ -21,11 +22,11 @@ const box = (cls: string, html = '') => { const e = document.createElement('div'
 const sum = (t: Task) => `<div class="eq" dir="ltr">${written(t)} = <span class="answer">?</span></div>`
 
 // ---- the wheel
-const COLOURS = ['#e8407f', '#ff8a1f', '#f2b705', '#19b56b', '#19a3dd', '#7c4dff']
+const COLOURS = ['#d0286a', '#ff8a1f', '#f2b705', '#19b56b', '#19a3dd', '#7c4dff']
 /** A round wheel with a number in each part. A tap turns it, and it stops at `stop`. */
 function wheel(card: HTMLElement, numbers: number[], stop: number, signal: AbortSignal, tick: () => void): Promise<void> {
   const step = 360 / numbers.length, at = (deg: number, r: number) => [50 + Math.sin(deg * Math.PI / 180) * r, 50 - Math.cos(deg * Math.PI / 180) * r].map(x => x.toFixed(2)).join(' ')
-  const parts = numbers.map((n, i) => { const c = COLOURS[i % 6]; return (numbers.length === 1 ? `<circle cx="50" cy="50" r="46" fill="${c}"/>` : `<path d="M50 50L${at((i - 0.5) * step, 46)}A46 46 0 ${step > 180 ? 1 : 0} 1 ${at((i + 0.5) * step, 46)}z" fill="${c}"/>`) + `<text x="50" y="26" transform="rotate(${i * step} 50 50)" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" font-family="Rubik"${n === 6 || n === 9 ? ' text-decoration="underline"' : ''}>${n}</text>` }).join('')
+  const parts = numbers.map((n, i) => { const c = COLOURS[i % 6]; return (numbers.length === 1 ? `<circle cx="50" cy="50" r="46" fill="${c}"/>` : `<path d="M50 50L${at((i - 0.5) * step, 46)}A46 46 0 ${step > 180 ? 1 : 0} 1 ${at((i + 0.5) * step, 46)}z" fill="${c}"/>`) + `<text x="50" y="26" transform="rotate(${i * step} 50 50)" text-anchor="middle" font-size="19" font-weight="700" fill="${inkOn(c)}" font-family="Rubik"${n === 6 || n === 9 ? ' text-decoration="underline"' : ''}>${n}</text>` }).join('')
   const b = document.createElement('button'); b.type = 'button'; b.className = 'spinner'; b.setAttribute('aria-label', 'לסובב את הגלגל')
   b.innerHTML = `<svg viewBox="-3 -7 106 110" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#fff"/><g class="turning">${parts}</g><circle cx="50" cy="50" r="9" fill="#fff"/><path d="M42 -6h16l-8 14z" fill="#2b2140"/></svg>`; card.append(b)
   return new Promise(done => {

@@ -18,7 +18,7 @@ import { dayKey } from './learning/mastery'
 import { portraits } from './world/popup'
 import { makeThing } from './world/things'
 import { Voice, type Settings } from './audio/voice'
-import { textOf } from './activities/plan'
+import { linesOf, textOf } from './activities/plan'
 import { archKippah, CAST } from './world/cast'
 import { giftsFor, LEVELS, levelKey, MAX_LEVEL, starsOf, suggested } from './learning/levels'
 import { emptyProgress, isProgressKey, Keeper, loadProgress, startOver } from './learning/store'
@@ -27,7 +27,7 @@ import { MARKS, wear } from './content/vowels'
 import { guide } from './ui/guide'
 import { talk } from './activities/talk'
 import { ABOUT, loadAbout, memory, nextTopic, saveAbout, type Topic } from './learning/about'
-import { ASKS, CHOICES, choiceOf } from './content/talks'
+import { ASKS, CHOICES, choiceOf, greeter } from './content/talks'
 import { makeKeepsakes, remembered } from './world/keepsakes'
 import { parentPage } from './ui/parents'
 import { Screen, svg, type Stop, type Tab } from './ui/screen'
@@ -35,10 +35,10 @@ import { chanukahLights, makeChanukiah, makeCorner } from './world/corner'
 import { air, colourLand, growColour, herAt, returnColour } from './world/colour'
 import { makeGabi } from './world/gabi'
 import { again, Later, within } from './world/fetching'
-import { Quality } from './world/quality'
+import { drawnBySoftware, Quality } from './world/quality'
 import { growLeaves, makeGrass, makeSky, paint } from './world/look'
 import { makeBreeze } from './world/breeze'
-import { Residents } from './world/residents'
+import { Residents, type Neighbour } from './world/residents'
 import { CHAPTERS, seen as told, waiting, type Chapter } from './story/chapters'
 import { playChapter, playColour, type Stage as Set3D } from './story/film'
 import { Daylight } from './world/daylight'
@@ -72,8 +72,11 @@ interface Town {
 }
 
 async function start() {
+  const styled = () => (window as { gameArrived?(): boolean }).gameArrived?.() ?? true; if (!styled()) return
+  note.textContent = 'הַצְּבָעִים בַּדֶּרֶךְ…'
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.shadowMap.enabled = true
+  // A computer without a graphics card draws everything by itself. It gets the simplest picture from the first moment.
+  const bare = drawnBySoftware(renderer.getContext()); renderer.shadowMap.enabled = !bare
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.NeutralToneMapping
@@ -195,15 +198,21 @@ async function start() {
   }
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
   const free = () => ready && !lesson && !choosing && !travelling
+  /** Somebody she can talk to, and how high over the ground their words float. */
+  interface Who { name: string; object: THREE.Object3D; up: number }
+  /** on her way to talk to somebody */
+  let meeting: Who | null = null
   const tap = (x: number, y: number) => {
     mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
     ray.setFromCamera(mouse, camera)
+    const who = view.top ? null : underFinger(ray.ray)
     const hit = ray.intersectObjects([...town.signs.filter(s => s.visible && s.material.opacity > 0.4), ...town.parts], true)[0]
+    if (who && (!hit || who.far < hit.distance + 0.8)) return meet(who.who)
     if (!hit) return
     if (!view.top && corner.tap(hit.object)) { voice.chime(2); return }
     let part: THREE.Object3D | null = hit.object
     while (part && !town.parts.includes(part) && part.parent !== town.group) part = part.parent
-    wanted = null
+    wanted = null; meeting = null
     const place = [...town.places, town.gate].find(p => p.node === part?.name) ?? hit.object.userData.place as Place | undefined
     if (view.top) { lookDown(false); if (place) return void travel(place).then(there => { if (there && place === town.gate) wanted = place }) }
     if (place === town.gate) wanted = place
@@ -251,7 +260,7 @@ async function start() {
   /** `who` tells apart someone who plays in a lesson and the same person living in the village. */
   const person = (name: string, who = name): Promise<Actor> => people.get(who) ?? people.set(who, body(CAST[name]?.from ?? name).then(g => {
     const dress = CAST[name]?.wear ?? {}, figure = cloneBody(g.scene)
-    paint(figure, { cloth: true, animated: true })
+    paint(figure, { cloth: true, animated: true, through: who !== name })
     figure.traverse(o => { o.frustumCulled = false; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && dress[m.name]) m.color.set(dress[m.name]) })
     const hair = CAST[name]?.beard, head = hair && figure.getObjectByName('head')
     if (head) { const fur = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95 }); for (const [x, y, z, r] of [[0, 0.02, 0.33, 0.17], [-0.15, 0.08, 0.28, 0.14], [0.15, 0.08, 0.28, 0.14], [-0.27, 0.17, 0.19, 0.11], [0.27, 0.17, 0.19, 0.11], [0, -0.1, 0.3, 0.12]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), fur); b.position.set(x, y, z); b.castShadow = true; head.add(b) } }
@@ -274,7 +283,7 @@ async function start() {
   const catchUp = () => { news = false; if (!keeper) return; if (!keeper.sync()) location.reload(); else { returnColour(town.done()); corner.show(done.length); corner.garden(journeys(progress)); lanterns.show(done); lanterns.object.visible = told(progress, 's_lanterns'); reopen?.(); wake() } }
   /** Any lesson: everything else waits until it ends. Says whether it was new, played again, left early, or could not run. */
   const teach = async (play: (signal: AbortSignal) => Promise<boolean>): Promise<'new' | 'again' | 'left' | 'failed'> => {
-    const mine = lesson = new AbortController()
+    const mine = lesson = new AbortController(); meeting = null; lookingAt = null
     path = []; keys.clear(); marker.visible = false; lookDown(false); pose = { name: 'idle' }; screen.offer(null)
     let fresh = false, failed = false
     try { fresh = await play(mine.signal) } catch (e) { console.error(e); failed = !mine.signal.aborted; mine.abort(); screen.activity(null) }
@@ -287,7 +296,7 @@ async function start() {
   }
   const arrive = async (place: Place) => {
     if (town !== letters) return count(place)
-    const level = progress.level, gifts = giftsFor(done.length), was = suggested(progress, LETTER_IDS); wanted = null
+    void voice.ready(linesOf(place.id)); const level = progress.level, gifts = giftsFor(done.length), was = suggested(progress, LETTER_IDS); wanted = null
     const how = await teach(async signal => {
       if (level < MAX_LEVEL) return playPlace({ place, world: stage, voice, screen, progress, signal, save, level, coloured: () => returnColour(done) })
       // Handwriting: ץ is learned there together with צ.
@@ -318,8 +327,35 @@ async function start() {
   const PAUSE = 180, today = () => dayKey(new Date())
   const pictures = (() => { const all = new Map<string, string>(); return (things: string[]) => { const todo = things.filter(t => !all.has(t)).map((t): [string, THREE.Object3D] => [t, makeThing(t)]); if (todo.length) { for (const [k, v] of portraits(renderer, todo)) all.set(k, v); for (const [, o] of todo) scrap(o) } return all } })()
   const dropBubble = () => { if (!bubble) return; bubble = null; screen.wonder(null) }
+  /** Who is close enough to say hello to now, and who has just been spoken to: the sign over them rests until she comes again. */
+  let beside: Who | null = null, spoken: THREE.Object3D | null = null, lookingAt: { object: THREE.Object3D; left: number } | null = null, lastAsked = -1e9
+  const hello = greeter(), gabiWho = (): Who => ({ name: 'gabi', object: gabi.object, up: 1.5 }), villager = (n: Neighbour): Who => ({ ...n, up: 2.3 })
+  /** Everybody can be touched, not only when they float a sign. The nearest one under the finger. */
+  const underFinger = (r: THREE.Ray): { who: Who; far: number } | null => {
+    const all: [Who, number, number, number][] = [...residents.all.map((n): [Who, number, number, number] => [villager(n), 0, 1.9, 0.5]), [gabiWho(), 0, 0.85, 0.6]]
+    if (breeze.object.scale.x > 0.5) all.push([{ name: 'wind', object: breeze.object, up: 2.6 }, -0.5, 0.5, 0.5])
+    let best: { who: Who; far: number } | null = null; const on = new THREE.Vector3(), foot = new THREE.Vector3(), head = new THREE.Vector3()
+    for (const [who, low, high, wide] of all) { const p = who.object.position; if (r.distanceSqToSegment(foot.set(p.x, p.y + low, p.z), head.set(p.x, p.y + high, p.z), on) > wide * wide) continue; const far = on.distanceTo(r.origin); if (!best || far < best.far) best = { who, far } }
+    return best
+  }
+  const gap = (w: Who) => Math.hypot(w.object.position.x - her.position.x, w.object.position.z - her.position.z)
+  /** She goes up to them and they talk. */
+  const meet = (w: Who) => {
+    if (!free()) return; wanted = null; dropBubbleOf(w); if (gap(w) < 3 || w.name === 'gabi' || w.name === 'wind') { path = []; marker.visible = false; meeting = null; return speak(w) }
+    const { x, z } = w.object.position, d = gap(w), k = 1.7 / d; residents.await(w.object); goTo(town.walk.nearestFree(x + (her.position.x - x) * k, z + (her.position.z - z) * k)); marker.visible = false; meeting = w
+  }
+  const dropBubbleOf = (w: Who) => { if (bubble && bubble.who.object !== w.object) dropBubble() }
+  /** A question if there is one and none was asked just now; otherwise a kind word. */
+  const speak = (w: Who) => {
+    if (!free()) return; spoken = w.object; if (beside) { beside = null; if (!bubble) screen.wonder(null) }
+    if (bubble && bubble.who.object === w.object) return void converse()
+    const day = today(), old = town === letters ? memory(about, day) : undefined, topic = w.name === 'wind' || performance.now() - lastAsked < 45000 ? undefined : old ?? nextTopic(about, town.id, day, ASKS[w.name])
+    if (topic) { bubble = { topic, know: !!old, who: w, left: 30, up: w.up }; return void converse() }
+    const line = hello(w.name === 'gabi' || w.name === 'wind' ? w.name : 'any', { evening: daylight.goal === 3, knows: (['color', 'fruit', 'animal', 'hobby', 'letter'] as const).filter(t => about[t] !== undefined).map(t => `know_${t}`) })
+    lookingAt = { object: w.object, left: 2.6 }; residents.greet(w.object, 2.8); if (w.name === 'gabi') gabi.hop(); voice.hush(); voice.chime(2); void voice.say([line])
+  }
   const converse = async () => {
-    const b = bubble; if (!b || !free()) return; dropBubble(); talkIn = PAUSE; voice.hush(); let answered = false
+    const b = bubble; if (!b || !free()) return; dropBubble(); talkIn = PAUSE; lastAsked = performance.now(); spoken = b.who.object; voice.hush(); let answered = false
     talking = true; if (b.who.name === 'gabi') { const [rx, rz] = [Math.cos(view.yaw), -Math.sin(view.yaw)]; gabiSpot = town.walk.nearestFree(her.position.x + rx * 1.5, her.position.z + rz * 1.5) }
     const spot = gabiSpot, how = await teach(async signal => {
       gabiSpot = spot; screen.tint('#7c4dff'); screen.activity('story', [])
@@ -345,18 +381,22 @@ async function start() {
       if (bubble.left < 0 || !near || !quiet) return dropBubble()
       const q = at.set(x, bubble.up, z).project(camera); screen.float((q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight); return
     }
+    // Over whoever is close there is a small sign: here she can say hello.
+    const n = quiet && !walking && ready ? residents.nearest([her.position.x, her.position.z], 4.8) : null; if (spoken && (n?.object !== spoken)) { if (!n || gap({ name: '', object: spoken, up: 0 }) > 6) spoken = null }
+    const spot = n && at.set(n.object.position.x, 1.4, n.object.position.z).project(camera), next = n && spot && Math.abs(spot.x) < 0.92 && spot.z < 1 && n.object !== spoken && !lookingAt ? n : null; if (next?.object !== beside?.object) { beside = next && villager(next); screen.wonder(next ? 'hi' : null, '', () => { if (beside) meet(beside) }) }
+    if (beside) { const q = at.set(beside.object.position.x, beside.up, beside.object.position.z).project(camera); screen.float((q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight) }
     if (talkIn > 0 || stood < 2.5) return
-    const day = today(), who = residents.nearest([her.position.x, her.position.z], 5, town.places), gabiWho = { name: 'gabi', object: gabi.object as THREE.Object3D }, old = town === letters ? memory(about, day) : undefined
+    const day = today(), who = residents.nearest([her.position.x, her.position.z], 5), old = town === letters ? memory(about, day) : undefined
     const topic = old ?? nextTopic(about, town.id, day, who ? ASKS[who.name] : undefined); if (!topic) { talkIn = 60; return }
-    const asker = who && !['name', 'mood', 'cat'].includes(topic) ? who : gabiWho; if (Math.hypot(asker.object.position.x - her.position.x, asker.object.position.z - her.position.z) > 6) return
-    bubble = { topic, know: !!old, who: asker, left: 30, up: asker === gabiWho ? 1.5 : 2.3 }; screen.wonder(old ? 'know' : 'ask', asker === gabiWho ? 'גבי' : 'מישהו', () => void converse())
+    const asker = who && !['name', 'mood', 'cat'].includes(topic) ? villager(who) : gabiWho(); if (Math.hypot(asker.object.position.x - her.position.x, asker.object.position.z - her.position.z) > 6) return
+    beside = null; bubble = { topic, know: !!old, who: asker, left: 30, up: asker.up }; screen.wonder(old ? 'know' : 'ask', asker.name === 'gabi' ? 'גבי' : 'מישהו', () => void converse())
   }
   /** The colour has just come back: a short flight around the place, and its lantern lights up. */
   const celebrate = (place: Place) => teach(async signal => { await playColour(settings(signal), set(), place, town === letters && lanterns.object.visible); return false })
   /** One part of the story, behind a curtain so that nobody jumps. Once it was shown it is not shown by itself again. */
   const tell = async (id: Chapter) => {
     let play: Promise<unknown> = Promise.resolve()
-    travelling = true; await screen.curtain(() => { travelling = false; if (id === 's_lanterns') lanterns.object.visible = false; play = teach(signal => playChapter(settings(signal), set(), id).then(() => false)) }); await play
+    travelling = true; await screen.curtain(() => { travelling = false; residents.behind(); if (id === 's_lanterns') lanterns.object.visible = false; play = teach(signal => playChapter(settings(signal), set(), id).then(() => false)) }); await play
     if (!told(progress, id)) { progress.more.push(id); save() }
     lanterns.object.visible = told(progress, 's_lanterns'); lanterns.show(done)
   }
@@ -386,13 +426,13 @@ async function start() {
     const next = town === letters ? numbers! : letters, door = next.gate.stand, at: Point = to ? [to.stand[0] - 2.5, to.stand[1] + 1] : [door[0] + (next === letters ? 0.6 : 1.8), door[1] + 1.6], first = next !== letters && !coloured(progress).length
     travelling = true; ++trip; path = []; keys.clear(); wanted = null; marker.visible = false; screen.offer(null); voice.hush(); lookDown(false)
     await screen.curtain(() => {
-      town.group.visible = false; town = next; town.group.visible = true; goalKey = ''; left = town.gate
+      residents.behind(); town.group.visible = false; town = next; town.group.visible = true; goalKey = ''; left = town.gate
       const [x, z] = town.walk.nearestFree(...at); her.position.set(x, 0, z); gabi.object.position.set(x + 0.8, 0, z); gabiPath = []; think = 0; snap = true
       view.ground = town.view; view.home()
       if (town === letters) colourLand(); else colourLand(town.places, [[town.gate.centre[0], town.gate.centre[1], 2.6]])
       returnColour(town.done(), true); renderer.shadowMap.needsUpdate = true; quality.again(); wake()
     })
-    void voice.preload(town.id)
+    void voice.preload(town.id).then(() => { if (town === letters) return voice.ready(linesOf(ahead()?.id)) })
     travelling = false
     if (!to) void voice.say([first ? 'say_n_hello' : town.ask])
     return true
@@ -453,7 +493,7 @@ async function start() {
   }
   screen.onTrip = () => { if (free()) void showTrip() }
   /** The cover of a book. */
-  const coverOf = (b: { cover: string }) => { const t = COVER[b.cover] ?? b.cover; return pictures([t]).get(t) }
+  const coverOf = (b: { cover: string }) => { if (bare) return undefined; const t = COVER[b.cover] ?? b.cover; return pictures([t]).get(t) } // drawing them would stop a computer without a graphics card for seconds
   /** Draws the covers one by one while nobody waits for anything, so the list of books opens at once. */
   const drawCovers = async () => { const all = [...BOOKS.map(b => () => coverOf(b)), ...Object.values(CHOICES).flat().flatMap(c => 'thing' in c && c.thing ? [() => pictures([c.thing!])] : [])]
     for (const draw of all) { do await new Promise(r => setTimeout(r, 350)); while (!!lesson || travelling || moving || choosing); draw() } }
@@ -471,12 +511,12 @@ async function start() {
 
   // ---- choosing a letter from the list: near places are walked to, far ones reached through a soft curtain
   let endGuide: (() => void) | null = null
-  const closeMap = () => { if (note.textContent?.normalize() === textOf('trip_hello').normalize()) screen.say(''); const end = endGuide; endGuide = null; reopen = null; choosing = false; screen.clear(); end?.() }
+  const closeMap = () => { if (note.textContent?.normalize() === textOf('trip_hello').normalize()) screen.say(''); const end = endGuide; endGuide = null; if (choosing && !end) screen.say(''); reopen = null; choosing = false; screen.clear(); end?.() }
   /** How to play and what can be chosen: before the first game, and whenever she asks. */
   const HELPED = 'letters-game-help'
   const openGuide = (hello = false): Promise<void> => new Promise(done => {
     choosing = true; keys.clear(); path = []; screen.offer(null); lookDown(false)
-    const stop = guide(screen.page('guide'), voice, closeMap, hello)
+    const stop = guide(screen.page('guide'), voice, closeMap, hello, kept)
     endGuide = () => { stop(); try { storage?.setItem(HELPED, '1') } catch { /* it opens again next time */ } done() }
   })
   screen.onDay = () => { daylight.goal = daylight.goal < 3 ? 3 : 0 }
@@ -523,6 +563,7 @@ async function start() {
     if (far > 14) {
       travelling = true; path = []; keys.clear()
       await screen.curtain(() => {
+        residents.behind()
         // the point five steps before the end of the way
         let rest = 5, i = way.length - 1
         while (i > 1 && Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]) < rest) { rest -= Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); i-- }
@@ -541,7 +582,13 @@ async function start() {
   const SPEED = 3.3
   let shown = 0, gabiSpeed = 0
   let growing = false, moving = false, lampAge = 0, navAge = 0, buttons: [number, number, number, number] | null = null, /** the voices and the people of the lessons have arrived */ gentle = false
-  const residents = new Residents(name => person(name, `${name} at home`), o => { scene.add(o) })
+  // Whether somebody standing at this spot would be in the picture. Walls are not asked: better once too careful.
+  const frame = new THREE.Frustum(), eye = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.35)
+  const lessonEye = new THREE.PerspectiveCamera(), inView = (x: number, z: number, cam = camera) => { ball.center.set(x, 1, z); return frame.setFromProjectionMatrix(eye.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).intersectsSphere(ball) }
+  const residents = new Residents(name => person(name, `${name} at home`), o => { scene.add(o) }, inView)
+  
+  // At the beginning of a lesson the camera still turns: whoever comes must be outside of both pictures.
+  stage.seen = (x, z) => !view.film && (inView(x, z) || inView(x, z, view.inLesson(lessonEye, [her.position.x, her.position.z], far, placeAt(her.position.x, her.position.z)?.aside ?? 0))); stage.free = (x, z) => !town.walk.blocked(x, z); stage.farewell = a => !view.film && residents.farewell(a); stage.recall = a => residents.recall(a)
   const at = new THREE.Vector3(), POSTS = [28.4, 44.4, 60.4].flatMap(z => [-6.2, 6.2].map(x => [x, 2.3, z, 1.5] as [number, number, number, number]))
   /** What gives light in the evening: the lamp posts, the lanterns, and every place that has its colour back. */
   const homeLamps = () => [...POSTS, [8.1, 2.4, 6.9, 1.4], ...(lanterns.object.visible ? [[-3, 3.6, -3.6, 0.12 * lanterns.lit], [3.6, 3.6, -3.6, 0.12 * lanterns.lit]] : []), ...PLACES.filter(p => done.includes(p.id)).map(p => [p.stand[0], 2.2, p.stand[1] - 1.4, 1])] as [number, number, number, number][]
@@ -555,7 +602,7 @@ async function start() {
     if (lesson && !strolled) { /* she stays for the lesson */ }
     else if (!lesson && (vx || vz)) {
       const n = SPEED * dt / Math.hypot(vx, vz);
-      [p.x, p.z] = town.walk.slide(before, vx * n, vz * n); marker.visible = false
+      [p.x, p.z] = town.walk.slide(before, vx * n, vz * n); marker.visible = false; meeting = null
     } else {
       let left = SPEED * dt
       while (path.length && left > 0) {
@@ -571,7 +618,9 @@ async function start() {
     if (walking) {
       her.rotation.y = turn(her.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * 12))
       if (!moved) { moved = true }
-    } else if (pose || !moved) her.rotation.y = turn(her.rotation.y, lesson ? 0 : view.yaw, 1 - Math.exp(-dt * 8))
+    } else if (lookingAt && !lesson) { const o = lookingAt.object.position; her.rotation.y = turn(her.rotation.y, Math.atan2(o.x - p.x, o.z - p.z), 1 - Math.exp(-dt * 8)) }
+    else if (pose || !moved) her.rotation.y = turn(her.rotation.y, lesson ? 0 : view.yaw, 1 - Math.exp(-dt * 8))
+    if (lookingAt && (walking || (lookingAt.left -= dt) < 0)) lookingAt = null
     const here = placeAt(p.x, p.z)
     if (left && here !== left) left = undefined
     const resting = ready && !lesson && !travelling && !walking && !path.length && !view.top
@@ -612,9 +661,10 @@ async function start() {
     // colour, signs, marker
     growing = growColour(dt); moving = walking || gabiSpeed > 0.1 || travelling
     // סוּפוֹנִית flies along once they are friends, and stays away from the lessons
-    if (!view.film) { breeze.here = told(progress, 's_sorry') && !lesson && ready ? 0.82 : 0; breeze.goal.set(g.x + 0.45, 1.75, g.z - 0.5); life.kites(town === letters && told(progress, 's_kites')); life.rise.value += ((told(progress, 's_party') && air.value.y > 0.7 ? 0.3 : 0) - life.rise.value) * Math.min(1, dt) }
+    if (!view.film) { const friend = told(progress, 's_sorry') && !lesson && ready, up = !friend || !breeze.object.visible; breeze.here = friend || breeze.object.position.y < 11 ? told(progress, 's_sorry') ? 0.82 : 0 : 0; breeze.goal.set(g.x + (up ? 3 : 0.45), up ? 13 : 1.75, g.z - 0.5); life.kites(town === letters && told(progress, 's_kites')); life.rise.value += ((told(progress, 's_party') && air.value.y > 0.7 ? 0.3 : 0) - life.rise.value) * Math.min(1, dt) }
     const share = quality.now.life
-    if (residents.step(dt, [p.x, p.z], town.places, town.done(), town.walk, ready && gentle ? (share >= 1 ? 3 : share > 0.6 ? 2 : share > 0.4 ? 1 : 0) : 0, (!!lesson && !talking) || !!view.film || view.high > 0.6, calm, view.film ? undefined : camera.position)) moving = true
+    if (residents.step(dt, [p.x, p.z], town.places, town.done(), town.walk, ready && gentle ? (share >= 1 ? 3 : share > 0.6 ? 2 : share > 0.4 ? 1 : 0) : 0, view.film || travelling ? 'hold' : lesson && !talking ? 'clear' : 'live', calm)) moving = true
+    if (meeting) { residents.await(meeting.object); if (!path.length && !walking) { const w = meeting; meeting = null; if (gap(w) < 4) speak(w) } }
     herAt.value.set(p.x, 1.15, p.z, herAt.value.w + ((lesson ? 2.6 : 0.75) - herAt.value.w) * Math.min(1, dt * 4))
     shown = Math.min(1, shown + (title.classList.contains('gone') ? dt * 1.6 : 0))
     for (const f of [...stage.ticks]) f(dt, t)
@@ -666,7 +716,7 @@ async function start() {
   let touched = performance.now(); for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(e, () => { touched = performance.now() }, { passive: true, capture: true })
   const still = (now: number) => { if (!choosing || lesson || travelling || growing || stage.ticks.size) restless = now; return now - restless > SETTLE }
   addEventListener('resize', wake); document.addEventListener('visibilitychange', wake); canvas.addEventListener('webglcontextrestored', wake)
-  const quality = new Quality(light, () => settle()), dense = new Map<THREE.InstancedMesh, number>()
+  const quality = new Quality(light, () => settle(), bare), dense = new Map<THREE.InstancedMesh, number>()
   // Only the world is affected: letters, cards and the writing page stay sharp.
   settle = () => {
     const q = quality.now, ratio = q.ratio(innerWidth, innerHeight, devicePixelRatio)
@@ -707,12 +757,16 @@ async function start() {
     skip(s: number) { for (let i = 0; i < s * 30; i++) { step(1 / 30, i / 30); mixer.update(1 / 30) } renderer.shadowMap.needsUpdate = true; draw() }, daylight, post, quality, tell, about, keepsakes, residents, /** somebody asks now */ wonder: (topic?: Topic) => { talkIn = 0; if (topic) { for (const k of Object.keys(about.asked ?? {})) delete about.asked![k as Topic]; dropBubble(); bubble = { topic, know: false, who: { name: 'gabi', object: gabi.object }, left: 30, up: 1.5 }; screen.wonder('ask', 'גבי', () => void converse()) } }, bubbled: () => bubble && { topic: bubble.topic, know: bubble.know, who: bubble.who.name }, clear: () => { talkIn = 0 }, celebrate, finish: () => { halts = journeyOf(progress, dayKey(new Date()), letters.next()?.id, LETTER_IDS); halt = halts.length; return showTrip() }, breeze, lanterns, life,
   } })
   showAbout()
+  if (!styled()) return
   note.textContent = about.name ? `שָׁלוֹם, ${about.name}! בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!` : 'בּוֹאִי נַחֲזִיר אֶת הַצְּבָעִים לִירוּשָׁלַיִם!'
   setTimeout(() => void post.prepare(scene, camera), 300); void gardens.then(async () => { await post.prepare(scene, camera); await post.warm(scene, () => travelling) }).catch(() => {})
-  const first = (() => { try { return !storage?.getItem(HELPED) } catch { return true } })(), how = await screen.start()
+  const first = (() => { try { return !storage?.getItem(HELPED) } catch { return true } })(), painted = new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+  // The button comes when the village can really be seen behind it.
+  await Promise.race([painted, new Promise(r => setTimeout(r, 4000))]); const how = await screen.start()
   voice.unlock(); title.classList.add('gone'); ready = true
   // Everything for later is fetched now, quietly.
-  void Promise.all([voice.preload(), gardens]).then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}); gentle = true; void drawCovers() })
+  void voice.preload().then(() => voice.ready(linesOf(ahead()?.id)))
+  void gardens.then(async () => { for (const n of ['ahuva', 'chana', 'chanan', 'hadassa', 'neighbour']) await person(n).catch(() => {}); gentle = true; if (!bare) void drawCovers() })
   if (how !== 'help' && !told(progress, 's_start')) await tell('s_start')
   if (how === 'help' || first) {
     await openGuide(); if (free() && !told(progress, 's_start')) await tell('s_start')

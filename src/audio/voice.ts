@@ -37,7 +37,7 @@ export interface Settings { volume: number; /** let the device read lines that h
 export interface SayOptions { signal?: AbortSignal; /** run something when this share of the line has been spoken */ at?: [number, () => void] }
 
 /** Something she may want to hear again: a story, a question or an explanation. Praise and single sounds are not. */
-const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track|wind|trip|book|talk|know)_/
+const AGAIN = /^(say|story|tale|mark|game|tab|n?lvl|help|track|wind|trip|book|talk|know|hi)_/
 /** Shown while a question is only heard. */
 const LISTEN = 'הַקְשִׁיבִי טוֹב…'.normalize('NFC')
 /** What is written under each line. A sentence that leads into a sound stays on the screen together with it, and a number said in two parts is written as a whole.
@@ -62,6 +62,8 @@ export function captions(lines: Spoken[]): { text: string; cover?: string }[] {
 const PATIENCE = 3000
 /** How many recordings stay in memory. */
 const KEEP = 320
+/** Heard in every lesson and on every walk. Stories, words and long explanations are not here. */
+const ALWAYS = { letters: recorded.filter(id => /^(yes|say_(next|again|build|trace|hunt|colour|share|map|look))/.test(id)), numbers: recorded.filter(id => /^(yes|num|and|op)_|^say_n_(here|spin|same|away|join|look|put|write)/.test(id)) }
 
 /** Speaks lines one after another and shows their text. One player is reused, so one tap allows sound on phones. */
 export class Voice {
@@ -77,15 +79,20 @@ export class Voice {
   }
   /** Called inside the first tap: some phones allow the device voice only after that. */
   unlock() { try { if (synth) { synth.getVoices(); synth.speak(new SpeechSynthesisUtterance('')) } } catch { /* captions remain */ } }
-  /** Fetches quietly what will be needed soon, so nothing waits later. What was not used for the longest time leaves the memory. */
-  async preload(world: 'letters' | 'numbers' = 'letters') {
-    const number = (id: string) => /^(num|and|op|tale|say_n|nlvl|track)_|^game_(n|track)/.test(id), first = (id: string) => /^(say|yes|syl|name|n?lvl|tab|num|and|op)/.test(id) ? 0 : 1
-    const spare = !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData // whoever asked to save data gets now only what is heard all the time
-    const todo = recorded.filter(id => number(id) === (world === 'numbers') && !this.files.has(id) && !(spare && first(id))).sort((a, b) => first(a) - first(b)).slice(0, KEEP), mine = this.fetching = {}
+  /** Fetches quietly what is heard all the time in this world, so nothing waits later. Everything else comes when it is about to be needed. */
+  async preload(world: 'letters' | 'numbers' = 'letters') { await this.fetch(ALWAYS[world], this.fetching = {}) }
+  /** These will be needed in a moment: they are fetched now, before anything else. */
+  async ready(ids: readonly string[]) { await this.fetch([...new Set(ids.map(fileFor))].filter(id => id !== null)) }
+  /** `turn`: a quiet list that stops when another one takes its place. */
+  private async fetch(ids: readonly string[], turn?: object) {
+    const todo = ids.filter(id => !this.files.has(id) && !this.coming.has(id))
     await Promise.all([0, 1, 2, 3].map(async () => {
-      for (let id = todo.shift(); id && this.fetching === mine; id = todo.shift()) try { const r = await fetch(url(id), { priority: 'low' } as RequestInit); if (r.ok) this.keep(id, await r.blob()) } catch { /* the direct address is used instead */ }
+      for (let id = todo.shift(); id && (!turn || this.fetching === turn); id = todo.shift()) {
+        this.coming.add(id); try { const r = await fetch(url(id), { priority: turn ? 'low' : 'auto' } as RequestInit); if (r.ok) this.keep(id, await r.blob()) } catch { /* the direct address is used instead */ } finally { this.coming.delete(id) }
+      }
     }))
   }
+  private coming = new Set<string>()
   private fetching: object = {}
   private keep(id: string, blob: Blob) {
     const old = this.files.get(id); if (old) URL.revokeObjectURL(old)
@@ -97,7 +104,7 @@ export class Voice {
   /** Starts at once (no waiting first), so it also works directly inside a tap. A new call replaces the old one. */
   async say(lines: Line[], o: SayOptions = {}): Promise<void> {
     const all = lines.map((l): Spoken => typeof l === 'string' ? { id: vary(l) } : { ...l, id: vary(l.id) }), ids = all.map(l => l.id), written = captions(all)
-    this.stop?.()
+    this.stop?.(); if (ids.length > 1 && this.set.volume) void this.ready(ids.slice(1)) // no pause between the parts
     if (ids.some(id => AGAIN.test(id) || (id.startsWith('word_') && ids.length === 1))) this.last = all
     let live = true
     const end = () => { live = false }

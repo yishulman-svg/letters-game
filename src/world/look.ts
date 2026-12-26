@@ -72,7 +72,7 @@ vec3 painted(vec3 col){
   return col;
 }`
 
-export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean; /** never lost its colour */ always?: boolean; /** all of it lets her be seen through it */ melts?: boolean }
+export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean; /** never lost its colour */ always?: boolean; /** all of it lets her be seen through it */ melts?: boolean; /** somebody who walks about and may come between the eye and her */ through?: boolean }
 
 export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
   const cache = new Map<string, THREE.MeshStandardMaterial>()
@@ -106,9 +106,9 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.animated ? 'vP=position; vN=normal;' : 'vP=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(mat3(modelMatrix)*normal);'}`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\nvarying vec3 vW;\n${AIR}\n${GLSL}\n${fades ? FADED : ''}\n${melts ? SEE_THROUGH : ''}`)
+        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\n#define ANIMATED ${o.animated ? 1 : 0}\n${flowers ? '#define FLOWERS' : ''}\nvarying vec3 vW;\n${AIR}\n${GLSL}\n${fades ? FADED : ''}\n${melts || o.through ? SEE_THROUGH : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          ${melts ? 'seeThrough(vP);' : ''}
+          ${o.through ? 'seeThrough(vW);' : melts ? 'seeThrough(vP);' : ''}
           diffuseColor.rgb = painted(diffuseColor.rgb);
           ${o.animated ? '' : 'diffuseColor.rgb *= mix(vec3(.74,.72,.82), vec3(1.), smoothstep(-.05, 1.1, vP.y + step(.8, vN.y)*2.));'}
           ${fades ? 'diffuseColor.rgb = faded(diffuseColor.rgb, vP);' : ''}`)
@@ -121,7 +121,7 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
           ${shines === undefined ? '' : `{ float up=smoothstep(${shines.toFixed(2)},${(shines + 0.1).toFixed(2)},vW.y)*uAir.y*uAir.y; ${fades ? 'vec3 q=faded(vec3(1.,0.,0.),vP); up*=smoothstep(.2,.7,q.r-q.g);' : ''} outgoingLight=mix(outgoingLight,vec3(1.5,.98,.42),up); }`}
           #include <opaque_fragment>`)
     }
-    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}${fades}${melts}${shines}`
+    m.customProgramCacheKey = () => `paint${kind}${flowers}${!!o.animated}${fades}${melts}${!!o.through}${shines}`
     return m
   }
 }

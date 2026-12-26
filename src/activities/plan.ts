@@ -20,6 +20,9 @@ export const textOf = (id: string): string => LINES.find(l => l.id === id)!.text
 export const soundOf = (letter: string): string => letter === 'ץ' ? 'end_tzadi' : `syl_${KEYS[letter]}`
 export const sylText = (letter: string): string => textOf(soundOf(letter))
 
+/** What the first minutes of a letter will need. */
+export function linesOf(letter?: string): string[] { const k = letter && KEYS[letter]; return k ? [`story_${k}`, `name_${k}`, soundOf(letter), ...LINES.filter(l => l.id.startsWith(`syl_${k}_`)).map(l => l.id)].filter(id => ids.has(id)) : [] }
+
 export interface Thing { id: string; letter: string }
 export const THINGS: Thing[] = LINES.filter(l => l.id.startsWith('obj_')).map(l => { const t = strip(l.text); return { id: l.id.slice(4), letter: t.endsWith('ץ') ? 'ץ' : t[0] } })
 

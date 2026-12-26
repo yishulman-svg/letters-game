@@ -7,7 +7,7 @@ export interface Stall { id: string; /** on its sign */ face: string; name: stri
 const t = (kind: Kind, a: number, b = 0): Task => ({ kind, a, b })
 
 /** One colour for each thing that is done: on the sign, on the roof of the stall and in the list. */
-export const DOING = { count: '#c46a00', add: '#23864a', sub: '#d0386f', compare: '#2f6fe0', both: '#7c4dff' } as const
+export const DOING = { count: '#995000', add: '#23864a', sub: '#d0386f', compare: '#2f6fe0', both: '#7c4dff' } as const
 export const STALLS: Stall[] = [
   { id: 'apples', face: '1 2 3', name: 'לִסְפֹּר עַד 5', tint: DOING.count, things: ['tapuach', 'agas', 'tapuz'], tales: [{ line: 'tale_apples_1', task: t('count', 3), thing: 'tapuach' }, { line: 'tale_apples_2', task: t('count', 4), thing: 'tapuach' }] },
   { id: 'bakery', face: '6–10', name: 'לִסְפֹּר עַד 10', tint: DOING.count, things: ['lachmania', 'ugiya'], tales: [{ line: 'tale_bakery_1', task: t('count', 7), thing: 'lachmania' }, { line: 'tale_bakery_2', task: t('count', 8), thing: 'lachmania' }] },

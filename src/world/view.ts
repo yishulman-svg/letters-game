@@ -84,6 +84,10 @@ export class View {
     }
     return Math.max(this.pitch, LIFTED)
   }
+  /** Puts another camera where this one will stand once a lesson has begun. */
+  inLesson(cam: THREE.PerspectiveCamera, [x, z]: Point, far: number, aside: number) {
+    cam.copy(this.camera); this.spot(cam.position, x + aside, HEAD, z, 0, HOME.pitch, HOME.dist * far); cam.lookAt(x + aside, 1.9, z - 1.5); cam.updateMatrixWorld(); return cam
+  }
   private spot(v: THREE.Vector3, x: number, y: number, z: number, yaw: number, pitch: number, dist: number) {
     const back = Math.cos(pitch) * dist
     return v.set(x + Math.sin(yaw) * back, y + Math.sin(pitch) * dist, z + Math.cos(yaw) * back)

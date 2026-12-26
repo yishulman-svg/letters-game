@@ -1,6 +1,12 @@
 /** How finely the world is drawn. `shadowEvery`: frames between shadow updates, while something moves and while all is calm. */
 export interface Look { ratio(w: number, h: number, screen: number): number; shadow: number; shadowEvery: [number, number]; plants: number; /** the soft glow over the whole picture */ glow: boolean; /** butterflies, petals, people who stand around: 0 to 1 */ life: number }
 
+/** Whether the picture is made by the computer itself, without a graphics card. */
+export function drawnBySoftware(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try { const e = gl.getExtension('WEBGL_debug_renderer_info'); return isSoftware(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) } catch { return false }
+}
+export const isSoftware = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)
+
 const WINDOW = 45, SLOW = 28, PAUSE = 1000, LOWEST = 5, STEADY = 40
 /** Chooses the quality: full, light (a parent asked for it), and lower step by step on a device that cannot keep up. */
 export class Quality {
@@ -21,8 +27,10 @@ export class Quality {
   private settled = false
   /** time of one picture when it turned out that nothing helps; 0: not so */
   private useless = 0
-  constructor(public light: boolean, private changed: () => void) {}
+  /** `bare`: there is no graphics card, the computer draws by itself. Measured: the plants are most of the work, then the sharpness, then the shadows. */
+  constructor(public light: boolean, private changed: () => void, readonly bare = false) {}
   get now(): Look {
+    if (this.bare) return { ratio: (w, h) => Math.max(0.4, Math.min(1, Math.sqrt(640 * 360 / (w * h)))), shadow: 512, shadowEvery: [1e9, 1e9], plants: 0.03, glow: false, life: 0.1 }
     const { light, level } = this
     return {
       // Sharpness beyond an ordinary screen goes first, then close shadows, then plants, and only at the end sharpness again.
@@ -44,6 +52,7 @@ export class Quality {
   again() { if (this.probe) { this.level = LOWEST; this.changed() } this.stay = this.raised = this.settled = false; this.useless = this.probe = this.warm = this.good = 0; this.forget() }
   /** One picture took `ms`. A single long pause (another tab, a sleeping device) says nothing about speed, and neither does a hitch while something loads. */
   frame(ms: number, visible: boolean) {
+    if (this.bare) return
     const pause = !visible || (ms > PAUSE && !this.long); this.long = visible && ms > PAUSE
     if (pause) return this.forget()
     if (this.warm) { this.warm--; return }

@@ -2,6 +2,32 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/* The game itself may not arrive (no internet, an old address). Then this says so and offers to try again. It never reloads by itself. */
+(function () {
+  var root = document.documentElement, button, late
+  function offer(words) {
+    if (root.dataset.game && !root.dataset.broken) return
+    var note = document.getElementById('note'), ui = document.getElementById('ui')
+    if (!note || !ui) return document.addEventListener('DOMContentLoaded', function () { offer(words) }, { once: true })
+    note.textContent = words
+    if (button) return
+    button = document.createElement('button'); button.type = 'button'; button.className = 'how retry'; button.textContent = 'לְנַסּוֹת שׁוּב'
+    button.style.cssText = 'pointer-events:auto;font-size:22px;min-height:48px;padding:6px 22px'
+    button.onclick = function () { location.reload() }
+    ui.appendChild(button); button.focus()
+  }
+  window.addEventListener('error', function (e) {
+    var t = e.target
+    var style = t && t.tagName === 'LINK' && t.rel === 'stylesheet'
+    if (style) root.dataset.broken = 'on'
+    if (style || (t && t.tagName === 'SCRIPT') || t === window) { clearTimeout(late); offer('הַכְּפָר לֹא הִגִּיעַ. אוּלַי אֵין אִינְטֶרְנֶט?') }
+  }, true)
+  late = setTimeout(function () { offer('הַכְּפָר עוֹד בַּדֶּרֶךְ. אֶפְשָׁר לְחַכּוֹת, וְאֶפְשָׁר לְנַסּוֹת שׁוּב.') }, 20000)
+  /** The game calls this as soon as it runs. False: without its styles it cannot be played. */
+  window.gameArrived = function () { root.dataset.game = 'on'; clearTimeout(late); if (button && !root.dataset.broken) button.remove(); return !root.dataset.broken }
+})()
+</script>
 <title>עולם האותיות</title><meta name="description" content="משחק תלת־ממד בעברית ללימוד אותיות בירושלים קטנה וצבעונית">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%237c4dff'/><text x='32' y='47' font-size='44' text-anchor='middle' fill='white' font-family='sans-serif'>א</text></svg>">
 </head>

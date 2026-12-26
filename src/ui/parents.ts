@@ -80,7 +80,8 @@ function knows(box: HTMLElement, about: About, save: () => void) {
 /** The page for parents: what she learned, what to practise, sound, and starting over. */
 export function parentPage(card: HTMLElement, p: Progress, settings: Settings, light: boolean, kept: boolean, on: { change(s: Settings): void; /** a calmer picture for a weak device */ light(on: boolean): void; /** false: it could not be erased */ reset(): boolean }, known?: { about: About; /** something was changed or erased */ save(): void }): void {
   const s = summary(p), page = node('div', '', card, 'parents'); page.tabIndex = 0
-  node('h2', 'להורים', page)
+  // Reading begins at the top: without this the focus would jump to the last button, far below.
+  const top = node('h2', 'להורים', page); top.tabIndex = -1; queueMicrotask(() => top.focus({ preventScroll: true }))
   if (!kept) node('p', 'שימו לב: הדפדפן הזה לא שומר את ההתקדמות. אולי זו גלישה פרטית, או שהזיכרון מלא.', page, 'warn')
   const home = node('section', '', page), tips = (node('h3', 'לתרגל יחד השבוע, בלי מסך', home), node('ul', '', home)); for (const t of atHome(p)) node('li', t, tips)
   const letters = node('section', '', page); node('h3', `אותיות: ${p.done.length} מתוך ${LETTERS.length + 1}`, letters)
