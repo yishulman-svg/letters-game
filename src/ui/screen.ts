@@ -175,7 +175,7 @@ export class Screen {
   }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. `arrows`: she began on her own, and after a few tries they came back to help. */
-  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void, read?: (lines: Pt[][]) => Promise<false | { note: Note | null }>): Promise<{ arrows: boolean; /** it was accepted because it could be read, although not along the lines */ free?: { lines: Pt[][]; note: Note | null } }> {
+  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void, read?: (lines: Pt[][]) => Promise<false | { note: Note | null }>): Promise<{ arrows: boolean; /** it was read: written in her own way, or along the lines with something that can be better */ free?: { lines: Pt[][]; note: Note | null } }> {
     const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
     cv.setAttribute('aria-label', `כתיבת ${letter[0] === 'd' ? 'הספרה' : 'האות'} ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -230,6 +230,8 @@ export class Screen {
           clearTimeout(end); end = window.setTimeout(() => { if (mine === turn) { free = { lines, note: r.note }; changed = true; praise() } }, 650) // she may still add a line
         })
       }
+      /** Written along the model without arrows: right in any case, and a note only if it can be clearer. */
+      const note = () => { const lines = sheet; if (read && !help) void read(lines).then(r => { if (r && r.note) free ??= { lines, note: r.note } }) }
       const up = (cancel: boolean) => {
         if (!finger) return
         finger = false; changed = true; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []; if (!cancel) sheet = [...sheet, mine]
@@ -237,7 +239,7 @@ export class Screen {
         if (r === 'part') parts.push(mine)
         else if (r === 'done') { parts = []; misses = 0; if (!t.done) onStroke(t.stroke) }
         else if (r === 'miss') missed([mine])
-        if (t.done) end = window.setTimeout(praise, 700) // time to add a line, if she thinks one is missing; only then is it right
+        if (t.done) end = window.setTimeout(() => { praise(); note() }, 700) // time to add a line, if she thinks one is missing; only then is it right
       }
       cv.onpointerdown = e => { if (!e.isPrimary || cv.classList.contains('won')) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); turn++; finger = true; drawn = []; go(e) }
       cv.onpointermove = e => { if (finger && e.isPrimary) go(e) }

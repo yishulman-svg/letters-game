@@ -64,8 +64,14 @@ export function judge(lines: Pt[][], expected: number, look: (lines: Pt[][]) => 
   }
   return { digit: a.digit, sure: a.confidence > 0.7 && best < 0.9, note: null }
 }
-/** A letter further than this from the neat one is right, and can be clearer. Ordinary unsteady letters stay under 5. */
-const ROUGH_LETTER = 6.2
+/** How far nine tenths of the lines stay from the neat letter, both ways, once one lies on the other. Where on the page she wrote does not matter. */
+const astray = (ink: Pt[], model: Pt[]) => {
+  const mid = (p: Pt[], i: 0 | 1) => { const v = p.map(q => q[i]); return (Math.min(...v) + Math.max(...v)) / 2 }, dx = mid(model, 0) - mid(ink, 0), dy = mid(model, 1) - mid(ink, 1), on = ink.map(([x, y]): Pt => [x + dx, y + dy])
+  const far = (some: Pt[], all: Pt[]) => some.map(p => Math.min(...all.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))).sort((x, y) => x - y)[Math.floor(some.length * 0.9)]
+  return Math.max(far(on, model), far(model, on))
+}
+/** A letter that strays further is right, and can be clearer. One in a hundred ordinary unsteady letters does. */
+const ASTRAY = 7.5
 const long = (lines: Pt[][]) => lines.reduce((t, l) => t + l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), 0)
 /**
  * A letter written over the grey one in her own way: other lines, another order, a rest in the middle. It is right when it lies on the
@@ -75,5 +81,5 @@ export function readLetter(id: string, lines: Pt[][]): false | { note: Note | nu
   const ink = lines.filter(l => l.length > 1), model = strokesOf(id).map(smooth); if (!ink.length) return false
   const much = long(ink) / long(model), points = ink.map(even).flat()
   if (much > 1.45 || much < 0.6 || !covers(points, model.flat()) || wrongShape(id, points) || likest(id, points) !== id) return false
-  return { note: backwards(ink, id) ? 'way' : unlike(fit(points), fit(model.flat())) > ROUGH_LETTER ? 'shape' : null }
+  return { note: backwards(ink, id) ? 'way' : astray(points, model.flat()) > ASTRAY ? 'shape' : null }
 }
