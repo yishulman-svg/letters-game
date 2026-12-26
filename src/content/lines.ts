@@ -1,7 +1,7 @@
 import { NUMBER_LINES } from '../numbers/content'
 import { STORY_LINES } from './story-lines'
 import { HELLO_LINES, TALK_LINES } from './talks'
-import { MARKS, SYLLABLES, VOWEL_WORDS } from './vowels'
+import { MARKS, SIGNS, SYLLABLES, VOWEL_WORDS } from './vowels'
 import { WORDS } from './words'
 /** Every spoken line in the game. The file name is `<id>.mp3`. The recording sheet is generated from this list. */
 export interface Line { id: string; text: string; group: string; hint?: string }
@@ -117,6 +117,11 @@ export const LINES: Line[] = [
   ...G('צירופים עם כל התנועות', SYLLABLES.map(s => [s.id, s.text, s.hint] as [string, string, string])),
   ...G('צליל סוף חדש', [['end_samech', 'סְ', 's, כמו בסוף "סוס"']]),
   ...G('מילים לניקוד', VOWEL_WORDS.filter(w => !WORDS.some(x => x.id === w.id)).map(w => [`word_${w.id}`, w.text] as [string, string])),
+  ...G('שאלות על שמות הניקוד', [
+    ['say_where', 'אֵיפֹה הָאוֹת', 'המשפט ממשיך לשם של אות ולסימן'], ['say_wears', 'בָּחַרְתְּ אוֹת', 'המשפט ממשיך: עם פתח'],
+    ['say_where_shva', 'אֵיפֹה הַשְּׁוָא בַּמִּלָּה?'], ['say_where_chataf', 'אֵיפֹה הַחֲטָף בַּמִּלָּה?'],
+    ...SIGNS.map(s => [`with_${s.id}`, `עִם ${s.name}`] as [string, string]),
+  ]),
   ...G('סיפורי הניקוד', ([
     ['קַו קָטָן עִם רֶגֶל מִתַּחַת לָאוֹת.', 'אָ, אָ, אָ!'], ['קַו קָטָן מִתַּחַת לָאוֹת.', 'אַ, אַ, אַ!'], ['נְקֻדָּה אַחַת מִתַּחַת לָאוֹת.', 'אִי, אִי, אִי!'], ['שְׁתֵּי נְקֻדּוֹת, זוֹ לְיַד זוֹ.', 'אֵ, אֵ, אֵ!'], ['שָׁלוֹשׁ נְקֻדּוֹת, כְּמוֹ אֶשְׁכּוֹל קָטָן.', 'אֶ, אֶ, אֶ!'],
     ['נְקֻדָּה לְמַעְלָה.', 'אוֹ, אוֹ, אוֹ!'], ['נְקֻדָּה בְּתוֹךְ הָאוֹת וָו.', 'אוּ, אוּ, אוּ!'], ['שָׁלוֹשׁ נְקֻדּוֹת בַּאֲלַכְסוֹן.', 'אוּ, אוּ, אוּ!'],

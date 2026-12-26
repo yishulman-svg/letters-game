@@ -2,7 +2,7 @@
 import { smooth, strokesOf } from '/src/activities/strokes.ts'
 import { pieceSound, THINGS } from '/src/activities/plan.ts'
 import { clusters, strip } from '/src/learning/hebrew.ts'
-import { soundOfWear } from '/src/content/vowels.ts'
+import { SIGNS, soundOfWear, wear } from '/src/content/vowels.ts'
 const V = [['\u05B8', 'a'], ['\u05B4', 'i'], ['\u05B5', 'e'], ['\u05D5\u05B9', 'o'], ['\u05D5\u05BC', 'u']], soundIs = (t, line) => { const n = t.normalize('NFD'), v = V.find(([m]) => n.slice(1).includes(m)); return !!v && soundOfWear(n[0], v[1]) === line }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const until = async (f, ms = 40000) => { for (let t = 0; t < ms; t += 50) { const v = f(); if (v) return v; await sleep(50) } throw new Error('timeout: ' + f) }
@@ -82,7 +82,7 @@ export async function playAll(ids, level = 2) {
   dev.progress.level = level
   const { FINALS } = await import('/src/activities/plan.ts'), { PLACES } = await import('/src/world/map.ts'), { LINES } = await import('/src/content/lines.ts')
   const known = new Set(LINES.map(l => l.id)), LOG = window.LOG = [], spoken = window.SPOKEN = new Set(), real = dev.voice.say
-  const { soundOf } = await import('/src/activities/plan.ts'), TEXT = new Map(LINES.map(l => [l.id, l.text])); let heard = []
+  const { soundOf } = await import('/src/activities/plan.ts'); let heard = []
   dev.voice.say = async (ls, o) => { const lines = ls.map(l => l.id ?? l); heard = lines; for (const l of lines) { spoken.add(l); if (!known.has(l)) LOG.push('NO LINE ' + l) } if (o?.at) { await sleep(700); o.at[1]() } await sleep(40) }
   try {
     for (const id of ids) {
@@ -96,8 +96,12 @@ export async function playAll(ids, level = 2) {
         }
         at = 'trace'; await trace(id, level === 3 ? 1 : 2); if (FINALS[id] && level < 3) { at = 'final'; await trace(FINALS[id].shape, 1) }
         at = 'hunt'; await hunt(id); at = 'syllable'; const words = []
-        if (id !== 'ץ') for (let n = 0; n < [0, 3, 1, 2][level]; n++) { at = `syllable ${n}`; await until(() => heard[0]?.startsWith('say_looking') && document.querySelector('.slot.big.next')); const want = heard[1]; heard = []; await sleep(80); const t = [...document.querySelectorAll('.tile')].find(t => level === 3 ? t.textContent === TEXT.get(want) || soundIs(t.textContent, want) : soundOf(t.textContent) === want); t.click(); await sleep(1600) }
+        // Level 3 asks for vowel marks: by sound, by name, and at the end inside a word.
+        const named = async () => { await until(() => /^say_(looking|where)/.test(heard[0] ?? '') && document.querySelector('.slot.big.next')); const said = heard; heard = []; await sleep(80); const has = t => said[0].startsWith('say_looking') ? soundOfWear(id, SIGNS.filter(s => !s.id.startsWith('chataf')).find(s => t === wear(id, s.sign))?.sound ?? '') === said[1] : said[0] === 'say_where' ? t === wear(id, SIGNS.find(s => `with_${s.id}` === said[2]).sign) : said[0] === 'say_where_shva' ? /\u05B0/.test(t.normalize('NFD')) : /[\u05B1-\u05B3]/.test(t.normalize('NFD')); [...document.querySelectorAll('.tile')].find(t => has(t.textContent)).click(); await sleep(1600) }
+        if (id !== 'ץ' && level === 3) for (let n = 0; n < 4; n++) { at = `mark ${n}`; await named() }
+        else if (id !== 'ץ') for (let n = 0; n < [0, 3, 1][level]; n++) { at = `syllable ${n}`; await until(() => heard[0]?.startsWith('say_looking') && document.querySelector('.slot.big.next')); const want = heard[1]; heard = []; await sleep(80); const t = [...document.querySelectorAll('.tile')].find(t => soundOf(t.textContent) === want); t.click(); await sleep(1600) }
         at = 'words'; for (let n = 0; n < level; n++) words.push(await anyWord())
+        if (level === 3) { at = 'mark in a word'; await named() }
         at = 'end'; await over(); await until(() => dev.done.includes(id), 3000)
         LOG.push(`${id} ok ${Math.round((performance.now() - t0) / 1000)}s ${words.join(' ')}`)
       } catch (e) { LOG.push(`${id} FAILED at ${at}: ${e.message}`); document.querySelectorAll('.bar .round')[2].click(); await sleep(800) }

@@ -1,7 +1,7 @@
 import { LINES } from '../content/lines'
 import { KEYS } from '../content/keys'
 import { LETTERS, unlockedUnits } from '../content/letters'
-import { soundOfWear, syllableLine, VOWEL_WORDS, wear, type Sound } from '../content/vowels'
+import { syllableLine, VOWEL_WORDS, type Sound } from '../content/vowels'
 import { WORDS, type Word } from '../content/words'
 import { LEVELS } from '../learning/levels'
 import { pickChoices } from '../learning/choices'
@@ -88,13 +88,6 @@ export function scriptTiles(own: string[], rng: Rng = Math.random): string[] {
   for (let n = 0; n < 8; n++) { const s = shuffle(all, rng); if (s.slice(0, own.length).join() !== own.join()) return s }
   return all.reverse()
 }
-/** Level 3: the same letter with three different vowels. */
-export function vowelQuestion(letter: string, rng: Rng = Math.random): { target: string; line: string; options: { text: string; line: string }[] } {
-  const signs: [Sound, string][] = [['a', '\u05B8'], ['i', '\u05B4'], ['e', '\u05B5'], ...(letter === 'ו' ? [] : [['o', 'וֹ'], ['u', 'וּ']] as [Sound, string][])]
-  const options = shuffle(signs, rng).slice(0, 3).map(([s, m]) => ({ text: wear(letter, m), line: soundOfWear(letter, s) }))
-  return { ...{ target: options[0].text, line: options[0].line }, options: shuffle(options, rng) }
-}
-
 const SOUNDS: [RegExp, Sound][] = [[/[\u05B7\u05B8\u05B2]/, 'a'], [/\u05B4/, 'i'], [/[\u05B5\u05B6\u05B1]/, 'e'], [/[\u05B9\u05BA\u05B3]/, 'o'], [/\u05BB|\u05D5\u05BC/, 'u']]
 /** What one tapped piece sounds like inside a word; null when it is silent (א, ה or ע without a vowel). Soft ב כ פ sound different. */
 export function pieceSound(cluster: string): string | null {

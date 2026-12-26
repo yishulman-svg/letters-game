@@ -100,5 +100,5 @@ export const WORD_THINGS: Record<string, string> = {
   zahav: 'zahav', sal: 'sal', kana: 'sal', chalav: 'chalav', arnav: 'arnav', zaz: 'zachal', rach: 'karit', katan: 'achbar', lavan: 'anan', kal: 'balon',
   mits: 'mits', sir: 'sir', pil: 'pil', shir: 'shir', ir: 'bayit', tik: 'tik', ets: 'ets', chets: 'chets', lev: 'heart', ner: 'ner', shen: 'shen', zer: 'zer', shemesh: 'shemesh', keter: 'keter', degel: 'degel', lechem: 'lechem', geshem: 'geshem', kelev: 'kelev',
   kos: 'kos', or: 'or', chol: 'chol', chof: 'yam', tof: 'tof', dov: 'dov', sus: 'sus', tut: 'tut', chut: 'chut', shuk: 'sal', lul: 'lul', gur: 'kelev', buba: 'buba', suka: 'suka', sulam: 'sulam', dubi: 'dov', chupa: 'chupa',
-  parpar: 'parpar', achbar: 'achbar', glida: 'glida', tmuna: 'tmuna', chamor: 'chamor', chalom: 'yareach', egoz: 'egoz', oniya: 'oniya', agala: 'agala', hadas: 'hadas',
+  parpar: 'parpar', achbar: 'achbar', glida: 'glida', tmuna: 'tmuna', chamor: 'chamor', chalom: 'yareach', egoz: 'egoz', oniya: 'oniya', agala: 'agala', hadas: 'hadas', anavim: 'anavim', emet: 'emet', oranim: 'oranim',
 }

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { defineConfig, type Plugin } from 'vite'
+import { type Plugin } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 /** Lets tools/record.html save a recording on this computer. It exists only in the development server and is never published. */
 const recorder = (): Plugin => ({
@@ -26,4 +27,5 @@ const recorder = (): Plugin => ({
     })
   },
 })
-export default defineConfig({ base: './', build: { chunkSizeWarningLimit: 900 }, plugins: [recorder()] })
+export default defineConfig({ base: './', build: { chunkSizeWarningLimit: 900 }, plugins: [recorder()],
+  test: { testTimeout: 30_000 } }) // some tests try hundreds of cases, and a busy or slow computer needs more than the usual five seconds

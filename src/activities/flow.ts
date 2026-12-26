@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { LETTERS } from '../content/letters'
-import { asked as hidden, type Voice } from '../audio/voice'
+import { asked as hidden, type Line, type Voice } from '../audio/voice'
 import { pickChoices } from '../learning/choices'
 import { isMastered } from '../learning/mastery'
 import type { Progress } from '../learning/store'
@@ -11,9 +11,11 @@ import { readLetter } from './penmanship'
 import { makeLetter, makeThing } from '../world/things'
 import { LEVELS, levelKey } from '../learning/levels'
 import type { Step } from '../ui/screen'
-import { FINALS, huntRound, KEYS, meetings, pieceSound, soundOf, sylText, textOf, vowelQuestion, wordsToBuild } from './plan'
+import { FINALS, huntRound, KEYS, meetings, pieceSound, soundOf, sylText, textOf, wordsToBuild } from './plan'
 import { clusters, strip } from '../learning/hebrew'
 import { SCENES } from './stories'
+import { markQuestions, quietWord } from './marks'
+import { SIGNS, wear, type Sign } from '../content/vowels'
 
 export interface Lesson { place: Place; world: World; voice: Voice; screen: Screen; progress: Progress; save(): void; signal: AbortSignal; coloured(): void; /** 1 to 3; level 4 is the handwriting lesson */ level: number }
 
@@ -139,12 +141,37 @@ export async function playPlace(l: Lesson): Promise<boolean> {
     screen.clear()
   }
 
+  /** Each mark is remembered on its own: a mistake here says nothing about how well she knows the letter. */
+  const ask = async (options: string[], target: string, joined: string, start: string, sign: Sign, lines: Line[], right: Line[], wrong: (x: string) => Line[]) => {
+    const go = attempt(`m_${sign.id}`); void voice.say(lines, { signal })
+    await screen.choose(options, target, joined, signal, { right: () => { go.pass(); voice.chime(2); return voice.say(right, { signal }) }, wrong: x => { go.miss(); void voice.say([...wrong(x), ...lines], { signal }) } }, { start: `<i>${start}</i>` }); check()
+  }
+  /** Before a mark is asked by its name for the first time, she sees it and hears what it is called. */
+  async function introduceSign(sign: Sign) {
+    const chataf = sign.id.startsWith('chataf'), base = `m_${chataf ? 'chataf' : sign.id}`, met = `v_${sign.id}`; if (progress.more.includes(base) || progress.more.includes(met)) return
+    screen.meet((chataf ? SIGNS.filter(s => s.id.startsWith('chataf')) : [sign]).map(s => { const c = chataf ? 'ח' : 'ל'; return { text: wear(c, s.sign), bare: wear(c, s.sign.length > 1 ? 'ו' : '') } }))
+    await say([chataf ? 'mark_chataf' : `mark_${sign.id}`]); await wait(400); progress.more.push(...(chataf ? SIGNS.filter(s => s.id.startsWith('chataf')).map(s => `v_${s.id}`) : [met])); l.save()
+  }
+  /** Level 3: the marks on today's letter, by their sound and by their name. */
+  async function marks() {
+    for (const { kind, target, options } of markQuestions(id, progress.items, today)) {
+      const texts = options.map(o => o.text), of = (x: string) => options.find(o => o.text === x)!, heard: Line[] = target.line ? [{ id: target.line, text: target.text }] : []
+      if (kind === 'sound') { await ask(texts, target.text, target.text, id, target.sign, ['say_looking', hidden(target.line!, target.text)], heard, x => ['say_chose', { id: of(x).line!, text: x }]); continue }
+      await introduceSign(target.sign); const start = textOf('say_where')
+      await ask(texts, target.text, target.text, id, target.sign, ['say_where', { id: `name_${key}`, text: `${start} ${id}` }, { id: `with_${target.sign.id}`, text: `${start} ${id} עִם ${target.sign.name}?` }], heard, x => ['say_wears', `with_${of(x).sign.id}`])
+    }
+  }
+  /** The word she has just read, and where its שווא or חטף is. */
+  async function findIn({ word, sign, at }: ReturnType<typeof quietWord>) {
+    await introduceSign(sign); const pieces = clusters(word.text), sound = (p: string): Line[] => { const s = pieceSound(p); return s ? [{ id: s, text: p }] : [] }
+    // Two pieces of a word may look the same: they are then one choice less, and the place of the mark stays the only right one.
+    await ask([...new Set(pieces)], pieces[at], pieces[at], '?', sign, [sign.id === 'shva' ? 'say_where_shva' : 'say_where_chataf'], [...sound(pieces[at]), `word_${word.id}`], sound)
+  }
+
   async function read() {
     screen.activity('build', steps); world.pose('idle')
-    if (!isEnd && level === 3) for (const _ of [1, 2]) { // the same letter with other vowels
-      const q = vowelQuestion(id); void voice.say(['say_looking', hidden(q.line, q.target)], { signal })
-      await screen.choose(q.options.map(o => o.text), q.target, q.target, signal, { right: () => { voice.chime(2); return voice.say([{ id: q.line, text: q.target }], { signal }) }, wrong: x => { slip(id); void voice.say(['say_chose', { id: q.options.find(o => o.text === x)!.line, text: x }, 'say_looking', hidden(q.line, q.target)], { signal }) } }, { start: `<i>${id}</i>` }); check()
-    } else if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
+    if (!isEnd && level === 3) await marks()
+    else if (!isEnd) { // ץ never opens a syllable, so its lesson goes straight to words
       const pool = known.length > 3 ? known : LETTERS.map(x => x.id).filter(x => x !== 'ץ')
       const asked = level === 1 ? [id, pickChoices({ target: id, known: pool, count: 2, kind: 'sound', solid }).find(x => x !== id) ?? id, id] : [id]
       for (const q of asked) {
@@ -152,7 +179,10 @@ export async function playPlace(l: Lesson): Promise<boolean> {
         await screen.choose(pickChoices({ target: q, known: pool.includes(q) ? pool : [...pool, q], count: 3, kind: 'sound', solid }), q, sylText(q), signal, { right: () => { voice.chime(2); return voice.say([s], { signal }) }, wrong: x => { slip(q); void voice.say(['say_chose', soundOf(x), 'say_looking', hidden(s)], { signal }) } }); check()
       }
     }
-    for (const w of wordsToBuild(progress.done, id, { items: progress.items, today, recent: progress.recent }, level)) { if (level < 3) await introduce(w.text, `word_${w.id}`); await buildWord(w, known, false, LEVELS[level - 1].extra, whole.miss) }
+    const pick = { items: progress.items, today, recent: progress.recent }, words = wordsToBuild(progress.done, id, pick, level), quiet = level === 3 ? quietWord(id, pick) : null
+    if (quiet) words.splice(words.some(w => w.id === quiet.word.id) ? words.findIndex(w => w.id === quiet.word.id) : words.length - 1, 1), words.push(quiet.word)
+    for (const w of words) { if (level < 3) await introduce(w.text, `word_${w.id}`); await buildWord(w, known, false, LEVELS[level - 1].extra, whole.miss) }
+    if (quiet) await findIn(quiet)
     screen.clear()
   }
 

@@ -1,7 +1,7 @@
 import { BOOKS, bookKey, titleOf } from '../content/books'
 import { journeys } from '../learning/journey'
 import { LETTERS } from '../content/letters'
-import { MARKS } from '../content/vowels'
+import { SIGNS, wear } from '../content/vowels'
 import { plainWord } from '../activities/games'
 import { LEVELS, starsOf } from '../learning/levels'
 import { isMastered } from '../learning/mastery'
@@ -25,7 +25,7 @@ export function itemName(id: string): string {
   if (id.startsWith('script_')) return `${plainWord(id.slice(7))} (בכתב)`
   if (id.startsWith('pair_')) return `${[...id.slice(5)].join(' מול ')}`
   if (id.startsWith('game_')) return `${letterName(id.slice(5))} (במשחקים)`
-  if (id.startsWith('m_')) return MARKS.find(m => m.id === id.slice(2))?.name ?? id
+  if (id.startsWith('m_')) return SIGNS.find(m => m.id === id.slice(2))?.plain ?? (id === 'm_chataf' ? 'חטפים' : id)
   if (/^k.$/.test(id)) return `${letterName(id[1])} (בכתב)`
   return `האות ${letterName(id)}`
 }
@@ -91,6 +91,13 @@ export function parentPage(card: HTMLElement, p: Progress, settings: Settings, l
     d.setAttribute('aria-label', `${letterName(id)}: ${stars.length ? `רמות ${stars.join(', ')}` : 'עוד לא התחילה'}`)
   }
   node('p', 'העיגולים מראים אילו רמות הושלמו: צלילים, מילים קצרות, מילים ארוכות, כתב.', letters, 'small')
+  const vowels = node('section', '', page), state = (id: string) => { const i = p.items[`m_${id}`]; return !i ? 0 : isMastered(i) ? 3 : i.days ? 2 : 1 }
+  node('h3', `ניקוד: שולטת ב־${SIGNS.filter(s => state(s.id) === 3).length} מתוך ${SIGNS.length} סימנים`, vowels); const signs = node('div', '', vowels, 'letters signs')
+  for (const s of SIGNS) {
+    const n = state(s.id), d = node('span', '', signs, n === 3 ? 'yes' : ''), word = ['עוד לא תורגל', 'לתרגל', 'בדרך', 'שולטת'][n]; node('b', wear(s.id.startsWith('chataf') ? 'ח' : 'ל', s.sign), d); node('small', s.plain, d); node('small', word, d, 'state')
+    d.setAttribute('role', 'img'); d.setAttribute('aria-label', `${s.plain}: ${word}`)
+  }
+  node('p', 'כל סימן נספר לבד. ״שולטת״ פירושה הצלחה בלי טעויות בשני ימים שונים. הסימנים מתורגלים בשיעורי האותיות ברמה 3 ובלשונית ״ניקוד״.', vowels, 'small')
   const sums = node('section', '', page), stalls = STALLS.filter(s => OPEN.includes(s.id)); node('h3', `מספרים: ${stalls.filter(s => starsAt(p, s.id).length).length} מתוך ${stalls.length} דוכנים`, sums)
   const rows = node('div', '', sums, 'letters stalls'), sheet = sorted(p.items)
   for (const s of stalls) {

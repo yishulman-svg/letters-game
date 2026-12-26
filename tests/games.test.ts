@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bingoBoard, bridgeRounds, candleRounds, envelopeRound, nameOf, soundKey, wonLine, wordChoices } from '../src/activities/games'
-import { FINALS, vowelQuestion, wordsToBuild, wordTiles } from '../src/activities/plan'
+import { FINALS, wordsToBuild, wordTiles } from '../src/activities/plan'
 import { LETTERS } from '../src/content/letters'
 import { LINES } from '../src/content/lines'
 import { VOWEL_WORDS } from '../src/content/vowels'
@@ -28,7 +28,6 @@ describe('levels', () => {
     const one = ALL.flatMap(l => wordsToBuild([], l, pick, 1)); expect(one.filter(w => clusters(w.text).length <= 2).length).toBeGreaterThan(ALL.length * 0.7)
     const three = ALL.flatMap(l => wordsToBuild([], l, pick, 3)); expect(three.filter(w => !WORDS.some(x => x.id === w.id)).length).toBeGreaterThan(15)
   })
-  it('vowel questions have three different sounds and a recorded line each', () => many(() => { for (const l of ALL) { const q = vowelQuestion(l); expect(new Set(q.options.map(o => o.line)).size).toBe(3); expect(q.options.some(o => o.text === q.target && o.line === q.line)).toBe(true); for (const o of q.options) expect(ids.has(o.line), o.line).toBe(true) } }))
   it('harder levels add one more extra piece', () => { expect(wordTiles('דָּג', ALL, Math.random, 2).length).toBe(4); expect(wordTiles('דָּג', ALL, Math.random, 0).length).toBe(2) })
   it('keeps finished levels, and old saves count as level 2', () => {
     const p = emptyProgress(); expect(p.level).toBe(1); p.done.push('ב'); p.more.push(levelKey(1, 'ב'), levelKey(3, 'ב')); expect(starsOf(p, 'ב')).toEqual([1, 3]); expect(starsOf(p, 'א')).toEqual([])
