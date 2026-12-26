@@ -3,6 +3,7 @@ import { scrap } from '../activities/craft'
 import type { About } from '../learning/about'
 import type { Pt } from '../activities/strokes'
 import { CHOICES, choiceOf } from '../content/talks'
+import { fuse } from './fuse'
 import { Kit } from './kit'
 import { paint } from './look'
 import { CORNER } from './map'
@@ -26,12 +27,14 @@ export function makeKeepsakes(tintOf: (letter: string) => string) {
   const place = (to: THREE.Group, o: THREE.Object3D, [x, z]: number[], tall: number, y = 0, turn = 0) => { const b = new THREE.Box3().setFromObject(o), k = tall / (b.max.y - b.min.y); o.scale.multiplyScalar(k); o.position.set(x, y - b.min.y * k, z); o.rotation.y = turn; o.traverse(m => { m.castShadow = true }); to.add(o); return o }
   /** A wooden board on two legs. */
   const stand = (to: THREE.Group, map: THREE.Texture, w: number, h: number, [x, y, z]: number[]) => {
-    const k = new Kit(); for (const s of [-1, 1]) k.cyl('brown', 0.06, 0.07, y + h / 2, [s * w * 0.42, (y + h / 2) / 2, 0]); k.box('brown', [w + 0.14, h + 0.14, 0.1], [0, y, 0.06], [0, 0, 0], 0.05); paint(k.g, { animated: true })
+    const k = new Kit(); for (const s of [-1, 1]) k.cyl('brown', 0.06, 0.07, y + h / 2, [s * w * 0.42, (y + h / 2) / 2, 0]); k.box('brown', [w + 0.14, h + 0.14, 0.1], [0, y, 0.06], [0, 0, 0], 0.05); paint(k.g, { animated: true }); const wood = fuse(k.g); wood.traverse(o => { if ((o as THREE.Mesh).isMesh) own.push((o as THREE.Mesh).geometry) })
     const geo = new THREE.PlaneGeometry(w, h), m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 }), face = new THREE.Mesh(geo, m); face.position.set(0, y, 0.125); own.push(geo, m, map)
-    k.g.add(face); k.g.position.set(x, 0, z); k.g.traverse(o => { o.castShadow = true }); to.add(k.g)
+    wood.add(face); wood.position.set(x, 0, z); face.castShadow = true; to.add(wood)
   }
-  const balloon = (to: THREE.Group, colour: string, [x, y, z]: number[], r: number, from: number) => {
-    const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.28 }), g = new THREE.SphereGeometry(r, 28, 20), o = new THREE.Mesh(g, m), s = new THREE.MeshStandardMaterial({ color: '#fffaf0' }), l = new THREE.CylinderGeometry(0.012, 0.012, y - r - from, 6), line = new THREE.Mesh(l, s)
+  const balloon = (to: THREE.Group, colour: string, [x, y, z]: number[], r: number, from: number, number?: number) => {
+    // A number is painted on the balloon itself, three times around it.
+    const map = number === undefined ? null : board(1024, 512, c => { c.fillStyle = colour; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#fff'; c.font = '700 210px Rubik'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (const u of [0.25, 0.583, 0.917]) c.fillText(String(number), u * 1024, 268) }); if (map) own.push(map)
+    const m = new THREE.MeshStandardMaterial({ ...(map ? { map } : { color: colour }), roughness: map ? 0.5 : 0.28 }), g = new THREE.SphereGeometry(r, 28, 20), o = new THREE.Mesh(g, m), s = new THREE.MeshStandardMaterial({ color: '#fffaf0' }), l = new THREE.CylinderGeometry(0.012, 0.012, y - r - from, 6), line = new THREE.Mesh(l, s)
     o.scale.y = 1.16; o.position.set(x, y, z); line.position.set(x, (y - r + from) / 2, z); o.castShadow = true; to.add(o, line); own.push(m, g, s, l); return o
   }
   return {
@@ -51,12 +54,12 @@ export function makeKeepsakes(tintOf: (letter: string) => string) {
       if (colour) for (const s of [-1, 1]) for (const [dx, y, r] of [[0, 3.75, 0.27], [0.4, 3.45, 0.23]]) balloon(corner, colour, [s * (3.1 + dx), y, -1.75], r, 2.55)
       const fruit = choiceOf('fruit', a.fruit)?.thing, animal = choiceOf('animal', a.animal)?.thing
       if (fruit) { place(corner, makeThing('sal'), [4.1, 0.5], 0.75); for (const [x, z, y] of [[-0.17, 0.08, 0.5], [0.18, 0.05, 0.5], [0, -0.05, 0.68]]) place(corner, makeThing(fruit), [4.1 + x, 0.5 + z], 0.34, y, x * 3) }
-      if (animal) place(corner, makeThing(animal), [-4.15, 0.6], 1, 0.02, 0.35)
+      if (animal) place(corner, makeThing(animal), [-3.75, 1.2], 1, 0.02, 0.35)
       if (a.cat) {
-        place(corner, makeThing('chatul'), [-4.4, -1.1], 0.95, 0.02, 0.4); const name = choiceOf('cat', a.cat)?.plain ?? a.cat
-        stand(corner, board(384, 128, x => { x.fillStyle = '#fff1cf'; x.fillRect(0, 0, 384, 128); x.fillStyle = '#2b2140'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 84px Rubik'; x.font = `700 ${Math.floor(Math.min(84, 84 * 340 / x.measureText(name).width))}px Rubik`; x.fillText(name, 192, 70) }), 0.95, 0.32, [-5.5, 0.62, -0.9])
+        place(corner, makeThing('chatul'), [-4.95, -1.2], 0.95, 0.02, 0.4); const name = choiceOf('cat', a.cat)?.plain ?? a.cat
+        stand(corner, board(384, 128, x => { x.fillStyle = '#fff1cf'; x.fillRect(0, 0, 384, 128); x.fillStyle = '#2b2140'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 84px Rubik'; x.font = `700 ${Math.floor(Math.min(84, 84 * 340 / x.measureText(name).width))}px Rubik`; x.fillText(name, 192, 70) }), 0.95, 0.32, [-6, 0.62, -1])
       }
-      if (a.age) { const o = balloon(gate, colour ?? '#7c4dff', [3.1, 2.7, 0.4], 0.52, 0); const map = board(256, 256, x => { x.fillStyle = '#fff'; x.font = '700 200px Rubik'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(a.age), 128, 140) }), m = new THREE.SpriteMaterial({ map, toneMapped: false }), s = new THREE.Sprite(m); s.position.copy(o.position); s.position.z += 0.62; s.scale.setScalar(0.72); gate.add(s); own.push(map, m) }
+      if (a.age) balloon(gate, colour ?? '#7c4dff', [3.1, 2.7, 0.4], 0.52, 0, a.age)
       if (a.apples) { const n = a.apples; place(gate, makeThing('sal'), [4.3, 0.7], 0.8); for (let i = 0; i < n; i++) { const w = i * 2.4, r = i < 6 ? 0.24 : 0.1; place(gate, makeThing('tapuach'), [4.3 + Math.cos(w) * r, 0.7 + Math.sin(w) * r * 0.8], 0.3, i < 6 ? 0.55 : 0.78, w) } }
     },
   }

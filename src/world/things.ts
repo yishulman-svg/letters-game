@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import glyphs from '../content/glyphs.json'
+import { fuse } from './fuse'
 import { flat, Kit, mat, type V } from './kit'
 import { paint } from './look'
 import { MORE } from './things-more'
@@ -98,9 +99,10 @@ const MAKE: Record<string, (k: Kit) => void> = {
 
 const made = new Map<string, THREE.Group>()
 export function makeThing(id: string): THREE.Group {
-  if (!made.has(id)) { const k = new Kit(); MAKE[id](k); const inner = k.g; paint(inner, { animated: true }); made.set(id, inner) }
+  if (!made.has(id)) { const k = new Kit(); MAKE[id](k); paint(k.g, { animated: true }); made.set(id, fuse(k.g)) }
   const g = new THREE.Group(); g.add(made.get(id)!.clone()); return g
 }
+export const MADE = Object.keys(MAKE)
 export const canMake = (id: string): boolean => id in MAKE
 
 /** A rounded 3D letter, about 1.8 tall, centred. */

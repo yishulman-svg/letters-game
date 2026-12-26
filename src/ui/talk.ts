@@ -1,6 +1,6 @@
 import type { Pt } from '../activities/strokes'
 import { ALEFBET } from '../content/order'
-import { svg, type Screen } from './screen'
+import { more, svg, type Screen } from './screen'
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e }
 const button = (cls: string, label: string, html: string, parent: HTMLElement) => { const b = el('button', cls, parent, html); b.type = 'button'; b.setAttribute('aria-label', label); return b }
@@ -29,7 +29,7 @@ export const spell = (screen: Screen, signal: AbortSignal, max: number, least: n
     row.setAttribute('aria-label', `${letters.length} אותיות`); paint()
   }
   const paint = () => {
-    undo.disabled = !now.length && !letters.length; next.disabled = !real() || letters.length + 1 >= max; next.hidden = max < 2; row.hidden = max < 2; ok.disabled = !!line || count() < least; gap.hidden = max < 2; gap.disabled = letters.length < 2 || !letters.at(-1)!.length || now.length > 0 || letters.length + 1 >= max // it keeps its place, so the page never moves under her finger
+    undo.disabled = !now.length && !letters.length; next.disabled = !real() || letters.length + 1 >= max; next.hidden = max < 2; row.hidden = max < 2; ok.disabled = !!line || count() < least; gap.hidden = max < 2; gap.disabled = !!line || count() < 1 || (!real() && !letters.at(-1)?.length) || count() + 1 >= max // it keeps its place, so the page never moves under her finger
     const h = Math.round(cv.clientHeight * Math.min(devicePixelRatio, 2)); if (!h) return; if (cv.height !== h) cv.width = cv.height = h
     c.setTransform(h / 100, 0, 0, h / 100, 0, 0); c.clearRect(0, 0, 100, 100); c.lineCap = c.lineJoin = 'round'
     c.fillStyle = '#fff'; c.strokeStyle = '#cbbfe0'; c.lineWidth = 1.4; c.beginPath(); c.roundRect(2, 2, 96, 96, 12); c.fill(); c.stroke()
@@ -43,23 +43,31 @@ export const spell = (screen: Screen, signal: AbortSignal, max: number, least: n
   cv.onpointerup = e => { if (e.isPrimary && line) { line = null; paint() } }
   cv.onpointercancel = e => { if (!e.isPrimary || !line) return; now.splice(now.indexOf(line), 1); line = null; paint() }
   undo.onclick = () => { line = null; if (now.length) now = []; else letters.pop(); show() }
-  gap.onclick = () => { letters.push([]); show() }
+  gap.onclick = () => { keep(); letters.push([]); show() }
   next.onclick = keep
-  ok.onclick = () => { keep(); while (letters.length && !letters.at(-1)!.length) letters.pop(); if (letters.length >= least) done(letters) }
+  ok.onclick = () => { keep(); while (letters.length && !letters.at(-1)!.length) letters.pop(); if (letters.length >= least) { watch.disconnect(); done(letters) } }
   if (words) { const b = button('gap', 'לראות דוגמאות', `${svg('help')}<b>דֻּגְמָאוֹת</b>`, keys); b.onclick = () => { b.remove(); el('p', 'examples', card).textContent = words.join(' · '); row.after(card.lastElementChild!) ; paint() } }
   const watch = new ResizeObserver(paint); watch.observe(cv); signal.addEventListener('abort', () => watch.disconnect(), { once: true }); show()
 })
 
+export interface Read { text: string; /** for each sign that stayed: which of her drawings it is; -1 when she chose another letter than the one she drew */ from: number[] }
 /** What was read, letter by letter. She may change a letter; null: she wants to write it again. */
-export const confirm = (screen: Screen, signal: AbortSignal, ideas: string[][], signs = [...ALEFBET, 'ך', 'ם', 'ן', 'ף', 'ץ']) => until<string | null>(signal, done => {
-  const card = screen.open('spelled'), row = el('div', 'letters', card), tray = el('div', 'choose', card), keys = el('div', 'keys', card), word = ideas.map(i => i[0] ?? signs[0]), kind = signs[0] === ALEFBET[0] ? 'האות' : 'הספרה'; let at = -1
+export const confirm = (screen: Screen, signal: AbortSignal, ideas: string[][], signs = [...ALEFBET, 'ך', 'ם', 'ן', 'ף']) => until<Read | null>(signal, done => {
+  const card = screen.open('spelled'), row = el('div', 'letters', card), tray = el('div', 'choose', card), keys = el('div', 'keys', card), word = ideas.map(i => i[0] ?? signs[0]), kind = signs[0] === ALEFBET[0] ? 'האות' : 'הספרה'; let at = -1, from = ideas.map((_, i) => i)
   const show = () => {
     row.replaceChildren(); word.forEach((l, i) => { if (l === ' ') { el('span', 'space', row); return } const b = button(`letter${i === at ? ' on' : ''}`, `${kind} ${l}, לשנות`, l, row); b.onclick = () => { at = at === i ? -1 : i; show() } })
     tray.replaceChildren(); tray.hidden = at < 0; keys.hidden = at >= 0; if (at < 0) return
-    const first = ideas[at].filter(l => l !== word[at]), set = (l: string | null) => { if (l) word[at] = l; else { word.splice(at, 1); ideas = ideas.filter((_, i) => i !== at) } at = -1; show() }
+    const first = ideas[at].filter(l => l !== word[at]), set = (l: string | null) => {
+      if (l) { word[at] = l; from[at] = -1 } else {
+        const drop = (i: number) => { word.splice(i, 1); from.splice(i, 1); ideas = ideas.filter((_, n) => n !== i) }; drop(at)
+        for (let i = word.length - 1; i >= 0; i--) if (word[i] === ' ' && (!i || i === word.length - 1 || word[i - 1] === ' ')) drop(i) // no space at the edges, and never two
+      }
+      at = -1; show()
+    }
     for (const l of [...first, ...signs.filter(l => !first.includes(l) && l !== word[at])]) button(first.includes(l) ? 'first' : '', `${kind} ${l}`, l, tray).onclick = () => set(l)
-    if (word.length > 1) button('drop', 'בלי האות הזאת', svg('close'), tray).onclick = () => set(null)
+    if (word.filter(l => l !== ' ').length > 1) button('drop', 'בלי האות הזאת', svg('close'), tray).onclick = () => set(null)
+    more(tray)
   }
   button('play more', 'לכתוב שוב', `${svg('trace')}<b>לִכְתֹּב שׁוּב</b>`, keys).onclick = () => done(null)
-  button('ok', 'כן', svg('ok'), keys).onclick = () => done(word.join('').trim()); show()
+  button('ok', 'כן', svg('ok'), keys).onclick = () => done({ text: word.join(''), from }); show()
 })

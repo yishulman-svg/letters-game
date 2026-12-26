@@ -59,9 +59,9 @@ function tens(): THREE.Group {
 }
 function garden(): THREE.Group {
   const k = new Builder()
-  k.box('grass', [120, 0.1, 40], [0, -0.06, 24]); k.box('path', [80, 0.1, 7.6], [0, -0.03, 0.7]); k.box('stone2', [80, 0.12, 0.35], [0, 0.03, -2.15])
+  k.box('grass', [220, 0.1, 120], [0, -0.06, 20]); k.box('path', [80, 0.1, 7.6], [0, -0.03, 0.7]); k.box('stone2', [80, 0.12, 0.35], [0, 0.03, -2.15])
   for (let i = 0; i < 20; i++) { const x = -38 + i * 4; k.box('stone', [3.9, 0.42, 0.45], [x, 0.21, 4.5]); if (i % 2) for (const d of [-0.5, 0, 0.5]) k.ball(['pink', 'yellow', 'coral'][(i + d * 2 + 3) % 3 | 0], 0.12, [x + d, 0.56, 4.5]) }
-  for (let i = 0; i < 9; i++) { const x = -36 + i * 9; k.cyl('brown', 0.12, 0.17, 1.4, [x, 0.7, 7.5 + (i % 3)], [0, 0, 0], 12); k.ball(i % 2 ? 'olive' : 'leaf', 0.95, [x, 1.9, 7.5 + (i % 3)], [1.15, 0.9, 1.1]) }
+  for (let i = 0; i < 9; i++) { const x = -36 + i * 9, z = 13.4 + (i % 3); k.cyl('brown', 0.12, 0.17, 1.4, [x, 0.7, z], [0, 0, 0], 12); k.ball(i % 2 ? 'olive' : 'leaf', 0.95, [x, 1.9, z], [1.15, 0.9, 1.1]) /* behind the eye, so that nothing hides the stones */ }
   for (const x of [-40.5, 40.5]) for (const z of [-3, -0.5, 2, 4.6]) { k.cyl('brown', 0.1, 0.12, 0.6, [x, 0.3, z], [0, 0, 0], 10); k.add(new THREE.ConeGeometry(0.72, 4.4, 18), 'cypress', [x, 2.7, z]) }
   return k.bake('garden')
 }
@@ -88,7 +88,7 @@ export async function makeStreet(time: { value: number }): Promise<Street> {
   const k = new Builder(), signs: THREE.BufferGeometry[] = []
   for (let n = 1; n <= 100; n++) { const [x, z] = stoneAt(n); k.box(n % 10 === 0 ? 'yellow' : Math.floor((n - 1) / 5) % 2 ? 'cream' : 'white', [0.64, 0.12, 0.9], [x, 0.05, z], [0, 0, 0], 0.03); signs.push(cellUv(new THREE.PlaneGeometry(0.58, 0.58).rotateX(-Math.PI / 2).translate(x, 0.118, z), n - 1)) }
   const row = k.bake('stones', { always: true }), top = new THREE.Mesh(mergeGeometries(signs), label(numbers(1, 100, 1, n => n % 10 === 0 ? '#7a3b00' : '#4a3690'))); top.receiveShadow = true; top.name = 'stone-numbers'; put(row); row.add(top)
-  const plaques = new THREE.Mesh(mergeGeometries(Array.from({ length: 10 }, (_, i) => cellUv(new THREE.PlaneGeometry(0.66, 0.66).translate(stoneAt((i + 1) * 10)[0] + STEP_LONG / 2, 1.75, -1.8), i))), label(numbers(10, 100, 10, () => '#fffdf7'))); plaques.name = 'ten-numbers'; object.add(plaques)
+  const plaques = new THREE.Mesh(mergeGeometries(Array.from({ length: 10 }, (_, i) => cellUv(new THREE.PlaneGeometry(0.66, 0.66).translate(stoneAt((i + 1) * 10)[0] + STEP_LONG / 2, 1.75, -1.8), i))), label(numbers(10, 100, 10, () => '#fffdf7'))); plaques.material.emissive.set('#fff4dc'); plaques.material.emissiveMap = plaques.material.map; plaques.material.emissiveIntensity = 0.42 /* also read in the evening */; plaques.name = 'ten-numbers'; object.add(plaques)
   const glow = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.56, 4, 1, Math.PI / 4), new THREE.MeshBasicMaterial({ color: '#7c4dff', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); glow.rotation.x = -Math.PI / 2; glow.scale.set(0.95, 1.3, 1); glow.position.y = 0.125; object.add(glow)
   await pause()
   const lawns = [{ to: 40, mesh: makeGrass(15000, (_, z) => z > 5, time, [5, 15], [-42, 42]) }], leaves = growLeaves(object, 60, time, 7000)

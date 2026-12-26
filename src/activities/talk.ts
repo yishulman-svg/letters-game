@@ -8,9 +8,9 @@ import type { Screen } from '../ui/screen'
 import { confirm, pick, spell, type Tile } from '../ui/talk'
 import { read } from './reader'
 import { guess, guessWord } from './spell'
-import type { Pt } from './strokes'
+import { smooth, strokesOf, type Pt } from './strokes'
 
-export interface Talk { screen: Screen; voice: Voice; signal: AbortSignal; /** her level in the letters, 1 to 4 */ level: number; /** and in the numbers, 1 to 3 */ numbers: number; /** small pictures of objects, by name */ pictures(things: string[]): Map<string, string> }
+export interface Talk { /** stores what she has answered so far */ keep(): void; screen: Screen; voice: Voice; signal: AbortSignal; /** her level in the letters, 1 to 4 */ level: number; /** and in the numbers, 1 to 3 */ numbers: number; /** small pictures of objects, by name */ pictures(things: string[]): Map<string, string> }
 const DIGITS = [...'123456789']
 /** Which digit it is when nobody knows what is right: every possible answer is asked about, and the one that comes back most often is suggested. */
 export async function anyDigit(page: Pt[][], fair: number[]): Promise<string[]> {
@@ -19,14 +19,15 @@ export async function anyDigit(page: Pt[][], fair: number[]): Promise<string[]> 
   return [...votes].filter(([d]) => fair.includes(d)).sort((a, b) => b[1] - a[1]).map(([d]) => String(d))
 }
 /** One short question. The answer is always good. `true`: she answered; it is written into `about`. Leaving or skipping rejects. */
-export async function talk(topic: Topic, about: About, { screen, voice, signal, level, numbers, pictures }: Talk): Promise<string | null> {
+export async function talk(topic: Topic, about: About, { keep, screen, voice, signal, level, numbers, pictures }: Talk): Promise<string | null> {
   const say = (lines: Line[]) => voice.say(lines, { signal }), /** the answers are read to her as well; the question stays written */ offer = (ask: string, answers: string[]) => { const open = new AbortController(), text = TALK_LINES.find(l => l[0] === ask)![1]; void voice.say([ask, ...answers], { signal }).then(() => { if (answers.length && !signal.aborted && !open.signal.aborted) screen.say(text) }); return () => open.abort() }, check = () => { if (signal.aborted) throw new Error('left') }, script = level === 4
   /** She writes, sees what was read, and changes it or writes again. */
   const word = async (ask: Line[], sure: string, least: number, samples?: string[]): Promise<{ text: string; ink: Pt[][][] }> => {
     for (;;) {
       void say(ask); const ink = await spell(screen, signal, MAX_NAME, least, samples); check()
-      void say([sure, 'talk_fix']); const text = await confirm(screen, signal, guessWord(ink, script)); check()
-      if (text && isWord(text)) return { text, ink: ink.map(lighten) }
+      void say([sure, 'talk_fix']); const seen = await confirm(screen, signal, guessWord(ink, script)); check()
+      // A letter she changed is drawn neatly; the others stay in her own hand.
+      if (seen && isWord(seen.text)) return { text: seen.text, ink: seen.from.map((n, i) => n >= 0 ? lighten(ink[n]) : seen.text[i] === ' ' ? [] : lighten(strokesOf(seen.text[i]).map(smooth))) }
     }
   }
   if (topic === 'name') {
@@ -39,7 +40,7 @@ export async function talk(topic: Topic, about: About, { screen, voice, signal, 
   if (topic === 'letter') {
     void say(level > 2 ? ['talk_letter', 'talk_one'] : ['talk_letter']); let l: string | null = null
     if (level < 3) l = await pick(screen, signal, LETTERS.map(l => l.id).sort((a, b) => a.localeCompare(b, 'he')).map(l => ({ id: l, label: `האות ${l}`, text: l })), 'abc')
-    while (!l) { const [page] = await spell(screen, signal, 1, 1); check(); void say(['talk_read', 'talk_fix']); l = await confirm(screen, signal, [[...new Set([...guess(page, false, script), ...guess(page, true, script)])].slice(0, 4)]) }
+    while (!l) { const [page] = await spell(screen, signal, 1, 1); check(); void say(['talk_read', 'talk_fix']); l = (await confirm(screen, signal, [[...new Set([...guess(page, false, script), ...guess(page, true, script)])].slice(0, 4)]))?.text ?? null }
     check(); about.letter = l; voice.chime(4); return 'talk_letter_ty'
   }
   if (topic === 'age' || topic === 'apples') {
@@ -47,16 +48,16 @@ export async function talk(topic: Topic, about: About, { screen, voice, signal, 
     if (numbers < 3) n = Number(await pick(screen, signal, all.map((n): Tile => ({ id: String(n), label: String(n), ...(numbers === 1 ? { picture: topic === 'age' ? cake(n) : apples(n) } : {}), text: String(n) })), all.length === 4 ? 'amounts four' : 'amounts'))
     else for (;;) {
       const [page] = await spell(screen, signal, 1, 1); check(); const ideas = await anyDigit(page, topic === 'age' ? [4, 5, 6, 7, 8, 9] : [1, 2, 3, 4, 5, 6, 7, 8, 9]); check()
-      void say(['talk_read', 'talk_fix']); const d = await confirm(screen, signal, [ideas], topic === 'age' ? DIGITS.slice(3) : DIGITS); if (d) { n = Number(d); break }
+      void say(['talk_read', 'talk_fix']); const d = await confirm(screen, signal, [ideas], topic === 'age' ? DIGITS.slice(3) : DIGITS); if (d) { n = Number(d.text); break }
     }
-    check(); about[topic] = n; voice.chime(4); await say([`num_${n}`]); check(); return `talk_${topic}_ty`
+    check(); about[topic] = n; keep(); voice.chime(4); await say([`num_${n}`]); check(); return `talk_${topic}_ty`
   }
   const choices = CHOICES[topic], ask = `talk_${topic}`, drawn = level < 4 ? pictures(choices.flatMap(c => c.thing ?? [])) : null, face3 = (c: typeof choices[number]) => c.tint ? { tint: c.tint } : c.thing ? { picture: drawn?.get(c.thing) } : {}
   let id: string
   if (level === 4) id = meaning(topic, (await word([ask, 'talk_word'], 'talk_word_ok', 2, choices.map(c => c.text))).text)
   else {
     const over = offer(ask, choices[0].tint || choices[0].thing ? [] : choices.map(c => c.line)); id = await pick(screen, signal, choices.map(c => ({ id: c.id, label: strip(c.text), ...face3(c), ...(level > 1 || !c.tint && !c.thing ? { text: c.text } : {}) })), level === 1 ? 'pictures' : 'words'); over(); check()
-    const chosen = choices.find(c => c.id === id)!; await say([chosen.line]); check()
+    about[topic] = id; keep(); const chosen = choices.find(c => c.id === id)!; await say([chosen.line]); check()
     if (level === 3) await missing(screen, voice, signal, chosen.text, chosen.line, face3(chosen))
   }
   check(); about[topic] = id; voice.chime(4)

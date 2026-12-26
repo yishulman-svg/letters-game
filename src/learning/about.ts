@@ -1,4 +1,5 @@
 import type { Pt } from '../activities/strokes'
+import { CHOICES } from '../content/talks'
 
 /** What she told the people of the village. It stays in this device, in a place of its own, and a parent can see and erase it. */
 export type Choosing = 'color' | 'fruit' | 'animal' | 'hobby' | 'cat'
@@ -21,7 +22,7 @@ export function readAbout(text: string | null): About {
   try {
     const a = JSON.parse(text ?? 'null'), out: About = {}; if (!a || typeof a !== 'object') return out
     if (isWord(a.name)) { out.name = a.name; if (isInk(a.ink)) out.ink = a.ink }
-    for (const k of ['color', 'fruit', 'animal', 'hobby', 'cat'] as const) if (typeof a[k] === 'string' && (isWord(a[k]) || /^[a-z]{2,10}$/.test(a[k]))) out[k] = a[k]
+    for (const k of ['color', 'fruit', 'animal', 'hobby', 'cat'] as const) if (typeof a[k] === 'string' && (isWord(a[k]) || CHOICES[k].some(c => c.id === a[k]))) out[k] = a[k]
     if (typeof a.letter === 'string' && /^[א-ת]$/.test(a.letter)) out.letter = a.letter
     if (Number.isInteger(a.age) && a.age >= 3 && a.age <= 9) out.age = a.age
     if (Number.isInteger(a.apples) && a.apples >= 1 && a.apples <= 9) out.apples = a.apples

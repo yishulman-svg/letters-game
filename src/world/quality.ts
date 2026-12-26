@@ -12,10 +12,15 @@ export class Quality {
   private slow = 0
   private good = 0
   private long = false
-  private first = 0
   private raised = false
   private stay = false
-  private useless = false
+  /** time of one picture at the lowest step, while the full picture is tried once more to compare */
+  private probe = 0
+  private warm = 0
+  /** the comparison is over: the lowest step is really quicker */
+  private settled = false
+  /** time of one picture when it turned out that nothing helps; 0: not so */
+  private useless = 0
   constructor(public light: boolean, private changed: () => void) {}
   get now(): Look {
     const { light, level } = this
@@ -36,14 +41,16 @@ export class Quality {
   skip(ms: number): boolean { return this.light && ms < 10.5 }
   forget() { this.sum = this.count = this.late = this.slow = 0 }
   /** Another world, or a window of another size: what was learned about the speed no longer holds. */
-  again() { this.stay = this.useless = this.raised = false; this.good = 0; this.forget() }
+  again() { if (this.probe) { this.level = LOWEST; this.changed() } this.stay = this.raised = this.settled = false; this.useless = this.probe = this.warm = this.good = 0; this.forget() }
   /** One picture took `ms`. A single long pause (another tab, a sleeping device) says nothing about speed, and neither does a hitch while something loads. */
   frame(ms: number, visible: boolean) {
     const pause = !visible || (ms > PAUSE && !this.long); this.long = visible && ms > PAUSE
     if (pause) return this.forget()
+    if (this.warm) { this.warm--; return }
     this.sum += ms; if (ms > SLOW) this.late++
-    if (++this.count < WINDOW && this.sum < 5000) return
+    if (++this.count < WINDOW && (this.sum < 5000 || this.count < 12)) return
     const typical = this.sum / this.count, bad = this.late > this.count / 2, slow = this.slow; this.forget()
+    if (this.probe) return this.compare(typical)
     if (!bad) { // after a long good stretch one step back up is tried; if that was too much, it is not tried again
       if (this.level && !this.stay && ++this.good >= STEADY) { this.good = 0; this.raised = true; this.level--; this.changed() }
       return
@@ -53,12 +60,16 @@ export class Quality {
     this.lower(typical)
   }
   private lower(typical: number) {
-    if (this.useless) return
+    if (this.useless) { if (typical < this.useless * 1.3) return; this.useless = 0 } // it became much slower since: worth trying again
     if (this.raised) this.stay = true
-    if (!this.level) this.first = typical
     if (this.level < LOWEST) this.level++
-    // Nothing helped: the device itself limits the speed (saving its battery, for example), so the full picture may as well come back.
-    else if (typical > this.first * 0.92) { this.useless = true; this.level = 0 } else return
+    // Perhaps nothing helped, because the device itself limits the speed (saving its battery, for example). Only the same moment and place can tell, so the full picture is shown once.
+    else if (!this.settled) { this.probe = typical; this.warm = 6; this.level = 0 } else return
     this.changed()
+  }
+  private compare(typical: number) {
+    const low = this.probe; this.probe = 0
+    if (typical <= low * 1.12) { this.useless = typical; return }
+    this.settled = true; this.level = LOWEST; this.changed()
   }
 }

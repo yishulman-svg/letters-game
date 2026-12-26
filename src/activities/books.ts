@@ -14,6 +14,8 @@ import { pieceSound, textOf } from './plan'
 import { WORD_THINGS } from './stories'
 
 /** Who and what stands on the pages. */
+/** They were modelled from the side and look to the right; all others look at us. */
+const SIDEWAYS = ['sus', 'chamor', 'oniya', 'tzav']
 const PEOPLE: Record<string, string> = { aba: 'aba', saba: 'saba', chana: 'chana', yeled: 'dan' }
 const THINGS: Record<string, string> = { ...WORD_THINGS, nachal: 'yam', chalav: 'chalav' }
 const TALL: Record<string, number> = { aba: 1.24, saba: 1.16, chana: 1, yeled: 0.98, pil: 1.3, sus: 1.25, chamor: 1.2, oniya: 1.3, geshem: 1.2, achbar: 0.8, dag: 0.8, tzav: 0.85, arnav: 1.15, dubi: 1.15, buba: 1.05, kelev: 1.05, nachal: 1, marak: 0.95, lechem: 0.95, chalav: 1 }
@@ -64,6 +66,11 @@ export async function readBook(l: Setting, book: Book, more: { view: View; life:
   /** What the sentence tells happens on the page, again and again while she looks. */
   const act = (p: Page, verb?: string) => {
     const [who, what] = puppets, t0 = clock; if (!who) return
+    /** turns the body so that the face points there: 0 at us, a quarter turn to the right is 1.57 */
+    const side = SIDEWAYS.includes(who.word), rest = side ? -0.75 : 0, face = (a: number) => {
+      if (!side) { who.inner.rotation.y = a; return }
+      const left = a < 0; who.inner.scale.x = left ? -1 : 1; who.inner.rotation.y = a + (left ? 1 : -1) * Math.PI / 2 // mirrored, so that the painted side stays towards us
+    }
     const body = who.inner, wave = (t: number, s: number) => Math.sin(t * s), loop = (t: number, n: number) => ((t % n) / n)
     who.person?.act(verb === 'ratz' ? 'run' : verb && ['ba', 'baa'].includes(verb) ? 'walk' : 'idle')
     const puff = (tint: string) => { life.burst(sx + who.pivot.position.x, PAGE.y + 0.7, sz + 1.95, tint, 0.45) }
@@ -76,12 +83,12 @@ export async function readBook(l: Setting, book: Book, more: { view: View; life:
     const drift = (t: number, up: boolean) => bits.forEach((m, i) => { const k = (t * (up ? 0.34 : 0.24) + i * 0.618) % 1, x = up ? Math.sin(i * 2.4) * 0.24 : ((i * 0.381) % 1 - 0.5) * 2.5; m.position.set(x + Math.sin(t * 1.3 + i) * 0.06, up ? 0.62 + k * 0.75 : 1.55 * (1 - k), up ? 0.05 : 0.45 - (i % 5) * 0.16); m.rotation.set(t + i, t * 0.7 + i, 0); m.scale.setScalar(up ? 0.5 + k : 1); (m.material as THREE.Material).opacity = Math.sin(k * Math.PI) * (up ? 0.6 : 0.95) })
     let last = -9; const now = (t: number, gap: number, f: () => void) => { if (t - last > gap) { last = t; f() } }
     const plays: Record<string, (t: number) => void> = {
-      ba: t => { const k = Math.min(1, t / 2.2); who.pivot.position.x = 1.15 * (1 - ease(k)); body.rotation.y = -1.35 * (1 - Math.max(0, k * 6 - 5)); if (!who.person) body.position.y = Math.abs(wave(t, 9)) * 0.06 * (1 - k); if (k === 1) now(t, 99, () => who.person?.act('cheer')) },
-      ratz: t => { const k = loop(t, 3.4), left = k < 0.5, q = left ? k * 2 : 2 - k * 2; who.pivot.position.x = 1 - q * 2; body.rotation.y = left ? -1.4 : 1.4; if (!who.person) { body.position.y = Math.abs(wave(t, 13)) * 0.12; body.rotation.z = wave(t, 13) * 0.08 } },
+      ba: t => { const k = Math.min(1, t / 2.2); who.pivot.position.x = 1.15 * (1 - ease(k)); face(rest + (-1.35 - rest) * (1 - Math.max(0, k * 6 - 5))); if (!who.person) body.position.y = Math.abs(wave(t, 9)) * 0.06 * (1 - k); if (k === 1) now(t, 99, () => who.person?.act('cheer')) },
+      ratz: t => { const k = loop(t, 3.4), left = k < 0.5, q = left ? k * 2 : 2 - k * 2; who.pivot.position.x = 1 - q * 2; face(left ? -1.4 : 1.4); if (!who.person) { body.position.y = Math.abs(wave(t, 13)) * 0.12; body.rotation.z = wave(t, 13) * 0.08 } },
       kafatz: t => { const k = loop(t, 1.1), h = Math.max(0, Math.sin(k * Math.PI * 1.25)); body.position.y = h * 0.52; const s = k > 0.8 ? 1 - (k - 0.8) * 0.9 : 1; body.scale.set(2 - s, s, 2 - s) },
       kana: t => { if (!what) return; const k = Math.min(1, t / 1.5), e = ease(k); what.pivot.position.x = what.x + (who.x - 0.42 - what.x) * e; what.inner.position.y = Math.sin(e * Math.PI) * 0.6 + 0.1 * e; what.pivot.position.z = 0.05 + 0.3 * e; if (k === 1) { now(t, 99, () => { who.person?.act('cheer'); puff(book.tint) }); what.inner.rotation.y = wave(t, 1.6) * 0.5 } },
-      zaz: t => { who.pivot.position.x = wave(t, 0.9) * 0.62; body.rotation.y = Math.cos(t * 0.9) > 0 ? 1 : -1; body.rotation.z = wave(t, 7) * 0.05 },
-      ala: t => { const k = ease(Math.min(1, t / 2.6)); body.position.y = k * 0.66; who.pivot.position.x = 0.75 - k * 0.75; body.rotation.z = (1 - k) * k * 1.3; body.rotation.y = -0.8 * (1 - k) },
+      zaz: t => { who.pivot.position.x = wave(t, 0.9) * 0.62; face(Math.cos(t * 0.9) > 0 ? 1.1 : -1.1); body.rotation.z = wave(t, 7) * 0.05 },
+      ala: t => { const k = ease(Math.min(1, t / 2.6)); body.position.y = k * 0.66; who.pivot.position.x = 0.75 - k * 0.75; body.rotation.z = (1 - k) * k * 1.3; face(rest - 0.8 * (1 - k)) },
       lavan: t => { body.rotation.y = wave(t, 1.2) * 0.6; bits.forEach((m, i) => { const a = i * 2.4; m.position.set(Math.cos(a) * (0.5 + i % 3 * 0.1), 0.5 + Math.sin(a) * 0.5, 0.25); m.scale.setScalar(Math.max(0.01, Math.sin(t * 2.2 + i * 1.7))); m.rotation.z = t * 0.5 }) },
       katan: t => { const k = ease(Math.min(1, t / 1.4)); body.scale.setScalar(1 - 0.52 * k); body.rotation.y = wave(t, 1.8) * 0.4; body.position.y = t > 1.6 ? Math.abs(wave(t, 5)) * 0.06 : 0 },
       rach: t => { const s = 1 + wave(t, 4.6) * 0.13; body.scale.set(2 - s, s, 2 - s); body.rotation.z = wave(t, 2.3) * 0.07 },

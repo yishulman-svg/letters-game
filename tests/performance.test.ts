@@ -5,6 +5,8 @@ import { nearestNode, searchNode } from '../src/world/walk'
 import { PLACES } from '../src/world/map'
 import { Quality } from '../src/world/quality'
 import { craft, type World } from '../src/activities/craft'
+import { fuse } from '../src/world/fuse'
+import { MADE, makeThing } from '../src/world/things'
 
 describe('shared shapes', () => {
   it('keeps one ball and one rod for each exact size', () => {
@@ -13,6 +15,16 @@ describe('shared shapes', () => {
     const r = k.cyl('red', 0.1, 0.2, 1, [0, 0, 0]); expect(k.cyl('red', 0.1, 0.2, 1, [0, 0, 0]).geometry).toBe(r.geometry)
     for (const o of [k.cyl('red', 0.2, 0.1, 1, [0, 0, 0]), k.cyl('red', 0.1, 0.2, 1.1, [0, 0, 0]), k.cyl('red', 0.1, 0.2, 1, [0, 0, 0], [0, 0, 0], 6)]) expect(o.geometry).not.toBe(r.geometry)
   })
+})
+
+describe('shapes that are put together', () => {
+  it('look the same: the same size, the same number of triangles, one piece for each colour', () => {
+    const k = new Kit(); k.ball('red', 0.3, [1, 0, 0]); k.box('red', [1, 2, 0.5], [0, 1, 0], [0, 0, 0.4]); k.cyl('blue', 0.1, 0.2, 1, [0, 0, 2]).scale.x = -1; k.g.position.set(5, 0, 0)
+    const n = (o: THREE.Object3D) => { let s = 0; o.traverse(m => { const g = (m as THREE.Mesh).geometry; if (g) s += (g.index ?? g.getAttribute('position')).count / 3 }); return s }, f = fuse(k.g)
+    f.position.copy(k.g.position); const a = new THREE.Box3().setFromObject(k.g, true), b = new THREE.Box3().setFromObject(f, true)
+    expect(f.children.length).toBe(2); expect(n(f)).toBe(n(k.g)); expect(a.min.distanceTo(b.min) + a.max.distanceTo(b.max)).toBeLessThan(1e-5)
+  })
+  it('works for every object of the game', () => { for (const id of MADE) { const o = makeThing(id); expect(o.children[0].children.length, id).toBeGreaterThan(0); expect(o.children[0].children.length, id).toBeLessThan(16) } })
 })
 
 describe('finding the nearest point', () => {
@@ -42,6 +54,18 @@ describe('quality', () => {
   })
   it('gives the full picture back when lowering did not help at all', () => {
     const q = new Quality(false, () => {}); run(q, 33.3, 45 * 6); expect(q.level).toBe(5); run(q, 33.3, 45); expect(q.level).toBe(0); run(q, 33.3, 2000); expect(q.level).toBe(0)
+  })
+  it('stays at the lowest step when the full picture, tried once in the same place, is really slower', () => {
+    const q = new Quality(false, () => {}); let up = 0, was = 0
+    for (let i = 0; i < 4000; i++) { q.frame(q.level === 5 ? 34 : 60, true); if (!q.level && was === 5) up++; was = q.level }
+    expect(q.level).toBe(5); expect(up).toBe(1)
+  })
+  it('tries again when a device on which nothing helped becomes much slower', () => {
+    const q = new Quality(false, () => {}); run(q, 33.3, 2000); expect(q.level).toBe(0); run(q, 60, 45 * 4); expect(q.level).toBeGreaterThan(0)
+  })
+  it('a few long hitches one after another are not enough to lower the picture', () => {
+    const q = new Quality(false, () => {}); for (let n = 0; n < 6; n++) { for (let i = 0; i < 6; i++) q.frame(900, true); run(q, 16.7, 60) }
+    expect(q.level).toBe(0)
   })
   it('draws the light mode within its limits, and never sharper than asked', () => {
     const q = new Quality(true, () => {}).now, pixels = (w: number, h: number, s: number) => w * h * q.ratio(w, h, s) ** 2

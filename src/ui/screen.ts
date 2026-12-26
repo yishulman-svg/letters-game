@@ -1,4 +1,5 @@
 import { strip } from '../learning/hebrew'
+import { deep } from './tone'
 import type { Note } from '../activities/penmanship'
 import { covers, Tracer, type Pt } from '../activities/strokes'
 
@@ -38,6 +39,11 @@ const ICON: Record<string, string> = {
   build: '<rect x="3.5" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="8" width="7.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>',
 }
 export const svg = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`
+/** A list that goes on below its edge fades out there, so she sees that there is more. */
+export function more(list: HTMLElement) {
+  const look = () => list.classList.toggle('more-below', list.scrollHeight - list.clientHeight - list.scrollTop > 12)
+  list.addEventListener('scroll', look, { passive: true }); requestAnimationFrame(look)
+}
 export type Step = 'story' | 'do' | 'solve' | 'trace' | 'hunt' | 'build'
 const STEPS: [Step, string][] = [['story', 'סיפור'], ['do', 'מזיזות וסופרות'], ['solve', 'פותרות'], ['trace', 'כתיבה'], ['hunt', 'ציד צלילים'], ['build', 'קוראות']]
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent?.append(e); return e }
@@ -45,7 +51,7 @@ const button = (cls: string, label: string, html: string, parent?: HTMLElement) 
 
 export interface Stop { id: string; /** what is written on it */ face: string; label: string; tint: string; state: 'done' | 'next' | 'open'; /** finished levels, shown as small dots */ stars?: number[]; /** a small picture of it */ picture?: string; /** the same, drawn here */ drawing?: string }
 export type Tab = 'letters' | 'vowels' | 'script' | 'numbers' | 'books' | 'games'
-const TABS: [Tab, string, string][] = [['letters', 'א', 'אותיות'], ['vowels', 'אָ', 'ניקוד'], ['script', 'א', 'כתב'], ['numbers', '12', 'מספרים'], ['books', svg('books'), 'ספרים'], ['games', svg('game'), 'משחקים']]
+const TABS: [Tab, string, string][] = [['letters', 'א', 'אוֹתִיוֹת'], ['vowels', 'אָ', 'נִקּוּד'], ['script', 'א', 'כְּתָב'], ['numbers', '12', 'מִסְפָּרִים'], ['books', svg('books'), 'סְפָרִים'], ['games', svg('game'), 'מִשְׂחָקִים']]
 
 export class Screen {
   private root = document.querySelector<HTMLElement>('#ui')!
@@ -77,6 +83,8 @@ export class Screen {
   constructor() {
     this.high.onclick = () => this.onTop(); this.spin.onclick = () => this.onTurn(); this.day.onclick = () => this.onDay(); this.trip.onclick = () => this.onTrip(); this.north.onclick = () => this.onStraight(); this.nav.hidden = true
     this.bar.hidden = this.card.hidden = this.again.hidden = true
+    // A key that is held down presses only once.
+    this.root.addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() })
     this.ear.onclick = () => this.onRepeat(); this.close.onclick = () => this.onExit(); this.again.onclick = () => this.onAgain(); this.map.onclick = () => this.onMap(); this.ask.onclick = () => this.onHelp()
   }
   /** The buttons for looking around. The needle always shows where north is. */
@@ -93,7 +101,7 @@ export class Screen {
     document.body.classList.toggle('film', on); this.close.innerHTML = svg(on ? 'skip' : 'close'); this.close.setAttribute('aria-label', on ? 'לדלג' : 'לצאת לטייל')
     this.steps.hidden = true; this.close.hidden = !on; this.map.hidden = on; if (on) this.clear()
   }
-  tint(c: string) { this.root.style.setProperty('--tint', c) }
+  tint(c: string) { this.root.style.setProperty('--tint', deep(c)) }
 
   /** The first tap also lets the browser play sound. */
   start(): Promise<'play' | 'help'> {
@@ -122,10 +130,11 @@ export class Screen {
     const grid = el('div', `stops ${tab}`, card)
     for (const s of stops) {
       if (tab === 'games') { const b = button('play', s.label, `${svg(s.face)}<b>${s.label}</b>`, grid); b.onclick = () => pick(s.id); continue }
-      if (tab === 'books') { const b = button(`book ${s.state}`, s.label, `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>`, grid); b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id); continue }
+      if (tab === 'books') { const b = button(`book ${s.state}`, s.label, `${s.picture ? `<img src="${s.picture}" alt="">` : svg(s.face)}<b>${s.label}</b>`, grid); b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id); continue }
       const b = button(`stop ${s.state}`, s.label, (tab === 'numbers' ? `<span class="what">${s.drawing}</span><small>${s.label}</small>` : s.face) + (s.stars?.length ? `<i class="dots">${o.levels.map((_, i) => `<u class="${s.stars!.includes(i + 1) ? 'on' : ''}"></u>`).join('')}</i>` : ''), grid)
-      b.style.setProperty('--c', s.tint); b.onclick = () => pick(s.id)
+      b.style.setProperty('--c', deep(s.tint)); b.onclick = () => pick(s.id)
     }
+    more(grid)
     if (tab === 'games') this.hold(button('grownups', 'להורים: ללחוץ שלוש שניות', '<span>להורים: לחיצה ארוכה</span>', card), 3000, o.parents)
   }
   /** Runs only after pressing for `ms`, so a small child does not open it by accident. */
@@ -163,9 +172,17 @@ export class Screen {
     await new Promise(r => setTimeout(r, 380)); change(); await new Promise(r => setTimeout(r, 260)); v.classList.remove('on'); setTimeout(() => v.remove(), 420)
   }
   offer(letter: string | null) { this.again.hidden = !letter; if (letter && this.again.dataset.l !== letter) { this.again.dataset.l = letter; this.again.innerHTML = `${svg('play')}<b>${letter}</b>`; this.again.classList.toggle('words', letter.length > 3) } }
-  clear() { this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren() }
+  clear() {
+    const inside = this.card.contains(document.activeElement); if (inside) queueMicrotask(() => { if (document.activeElement === document.body && !this.map.hidden) this.map.focus({ preventScroll: true }) })
+    this.map.innerHTML = svg('map'); this.map.setAttribute('aria-label', 'לבחור אות'); this.card.hidden = true; this.card.className = 'card'; this.card.replaceChildren()
+  }
   /** An empty card for a lesson. */
-  open(cls: string) { this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass); return this.card }
+  open(cls: string) {
+    this.clear(); this.card.className = `card ${cls}`; this.card.hidden = false; if (this.pass) this.card.append(this.pass)
+    // Whoever plays with a keyboard goes on inside the card.
+    queueMicrotask(() => { const now = document.activeElement; if (!this.card.hidden && (!now || now === document.body || now === this.map)) (this.card.querySelector<HTMLElement>('.tab[aria-pressed=true]') ?? this.card.querySelector<HTMLElement>('button:not(:disabled, .pass-on)'))?.focus({ preventScroll: true }) })
+    return this.card
+  }
   private pass: HTMLButtonElement | null = null
   private bubble: HTMLButtonElement | null = null
   /** Somebody would like to say something. It floats over their head and never stands in the way; `null` takes it away. */
@@ -328,7 +345,7 @@ export class Screen {
   /** The journey of the day: three stops on a path. The bright one is next. */
   trail(stops: { icon: string; label: string; tint: string }[], at: number, go: () => void, name?: string) {
     const c = this.page('trail'); el('h2', '', c).textContent = name ? `הַמַּסָּע שֶׁל ${name}` : 'הַמַּסָּע שֶׁל הַיּוֹם'
-    const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', s.tint) })
+    const way = el('div', 'way3', c); stops.forEach((s, i) => { const d = el('div', `stage ${i < at ? 'past' : i === at ? 'now' : ''}`, way, `<span>${i < at ? svg('ok') : s.icon}</span><small>${s.label}</small>`); d.style.setProperty('--c', deep(s.tint)) })
     const b = button('play go', 'לצאת לדרך', `${svg('next')}<b>בּוֹאִי!</b>`, c); b.onclick = go; b.focus({ preventScroll: true })
   }
   /** What somebody remembers about her: a picture, a colour, or a word. */

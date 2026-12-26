@@ -72,7 +72,7 @@ vec3 painted(vec3 col){
   return col;
 }`
 
-export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean; /** never lost its colour */ always?: boolean }
+export interface PaintOptions { cloth?: boolean; flowers?: string; bigStone?: boolean; /** red parts are roof tiles */ roof?: boolean; axis?: [number, number]; animated?: boolean; /** never lost its colour */ always?: boolean; /** all of it lets her be seen through it */ melts?: boolean }
 
 export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
   const cache = new Map<string, THREE.MeshStandardMaterial>()
@@ -94,7 +94,7 @@ export function paint(root: THREE.Object3D, o: PaintOptions = {}): void {
     const m = new THREE.MeshStandardMaterial({ name: base.name, color: base.color, roughness: kind === 8 ? 0.6 : kind === 11 ? 0.16 : 0.88 })
     /** from which height it shines in the evening: windows and lamps */ const shines = o.animated ? undefined : ({ navy: 0, blue: 1.45, yellow: 2.1 } as Record<string, number>)[base.name]
     if (base.name === 'gold' || base.name === 'metal') { m.metalness = 0.35; m.roughness = 0.38 }
-    const melts = !o.animated && !o.always && (!!o.roof || [PLAIN, 4, 6].includes(kind))
+    const melts = !o.animated && (!!o.melts || (!o.always && (!!o.roof || [PLAIN, 4, 6].includes(kind))))
     const fades = !o.animated && !o.always
     m.userData.melts = melts
     m.onBeforeCompile = s => {

@@ -27,7 +27,7 @@ export class View {
   /** the land she is in: where a building hides her, and how far the view from above may move */
   ground: { lift: Walk['cameraLift']; pan: [number, number, number, number] } = VILLAGE_VIEW
   /** A scene is played: the camera stands where the film wants it. `k` goes from her own view (0) to the film (1). */
-  film: { pos: THREE.Vector3; look: THREE.Vector3; k: number } | null = null
+  film: { pos: THREE.Vector3; look: THREE.Vector3; k: number; /** made for a wide screen: on a narrow one the camera steps back, so that everybody stays in the picture */ wide?: boolean } | null = null
   constructor(private camera: THREE.PerspectiveCamera, private hidden: (from: THREE.Vector3, to: THREE.Vector3) => boolean) {}
 
   /** A finger moved by this share of the screen. */
@@ -70,7 +70,7 @@ export class View {
     if (o.lesson) this.yaw = Math.round(n.yaw / (2 * Math.PI)) * 2 * Math.PI
     this.spot(cam.position, n.x, HEAD * (1 - this.high), n.z, n.yaw, n.pitch, n.dist)
     at.set(n.x - Math.sin(n.yaw) * n.fwd, n.y, n.z - Math.cos(n.yaw) * n.fwd)
-    if (this.film) { cam.position.lerp(this.film.pos, this.film.k); at.lerp(this.film.look, this.film.k) }
+    if (this.film) { cam.position.lerp(this.film.wide && cam.aspect < 1.1 ? to.copy(this.film.pos).sub(this.film.look).multiplyScalar(1 + (1.1 - cam.aspect) * 0.8).add(this.film.look) : this.film.pos, this.film.k); at.lerp(this.film.look, this.film.k) }
     cam.lookAt(at)
   }
   /**

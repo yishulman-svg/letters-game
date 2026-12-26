@@ -19,7 +19,7 @@ const mid = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1
 /** Plays one part of the story. It can be left at any moment; whatever was changed for it is put back. */
 export async function playChapter(l: Setting, s: Stage, id: Chapter): Promise<boolean> {
   const { screen, voice, world, signal } = l, c = craft(l), { view, breeze, lanterns, life, daylight, calm } = s, hour = daylight.goal
-  const film = view.film = { pos: new THREE.Vector3(), look: new THREE.Vector3(), k: 1 }
+  const film = view.film = { pos: new THREE.Vector3(), look: new THREE.Vector3(), k: 1, wide: true }
   /** The camera travels from one place to another while it looks at something. */
   const shot = (ms: number, from: P, to: P, look: P, look2: P = look) => { let live = true; void c.move(ms, k => { if (!live) return; const e = calm ? 1 : ease(k); film.pos.set(...mid(from, to, e)); film.look.set(...mid(look, look2, e)) }); film.pos.set(...(calm ? to : from)); film.look.set(...(calm ? look2 : look)); stop = () => { live = false } }
   let stop = () => {}
@@ -27,7 +27,8 @@ export async function playChapter(l: Setting, s: Stage, id: Chapter): Promise<bo
   /** At least this long, and as long as the words take. */
   const tell = async (ms: number, ...lines: Line[]) => { await Promise.all([c.say(lines), c.wait(ms)]); c.check() }
   const wind = (x: number, y: number, z: number) => breeze.goal.set(x, y, z)
-  const crowd = async (who: [string, number, number, number][]) => { const all = await Promise.all(who.map(([n, x, z, from]) => c.person(n, x, z, from).catch(e => { if (e instanceof Left) throw e; return null }))); c.check(); return all.filter(a => !!a) }
+  const near = world.camera.aspect < 1 ? 0.62 : 1 // on a narrow screen they stand closer together
+  const crowd = async (who: [string, number, number, number][]) => { const all = await Promise.all(who.map(([n, x, z, from]) => c.person(n, x * near, z, from).catch(e => { if (e instanceof Left) throw e; return null }))); c.check(); return all.filter(a => !!a) }
   const NEIGHBOURS: [string, number, number, number][] = [['chana', -2.5, 0.2, -4], ['chanan', 2.6, 0.1, 4], ['hadassa', -4, -0.9, -4], ['neighbour', 4.1, -0.8, 4]]
   const scenes: Record<Chapter, () => Promise<void>> = {
     async s_start() {

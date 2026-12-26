@@ -1,6 +1,13 @@
 import * as THREE from 'three'
 import type { Place } from './map'
 
+/** How much nearer to the eye than it really is a sign counts, in metres: its own roof or wall then never cuts it. More from above, where every sign lies over its place. */
+export const nearer = { value: 1.7 }
+const paper = (map: THREE.Texture) => {
+  const m = new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, opacity: 0 })
+  m.onBeforeCompile = s => { s.uniforms.uAhead = nearer; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uAhead;').replace('gl_Position = projectionMatrix * mvPosition;', 'gl_Position = projectionMatrix * mvPosition; { vec4 q = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + uAhead, -.3), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }') }
+  m.customProgramCacheKey = () => 'sign'; return m
+}
 /** A round floating letter above a place: bright even while the place is grey, so she can see where to go. */
 export async function makeSign(place: Place): Promise<THREE.Sprite> {
   if (place.picture) return makeBoard(place)
@@ -17,7 +24,7 @@ export async function makeSign(place: Place): Promise<THREE.Sprite> {
   const m = x.measureText(face === 'י' ? 'ב' : face) // י hangs from the top line, as in writing
   x.fillText(face, 256, 250 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, opacity: 0 }))
+  const s = new THREE.Sprite(paper(map))
   s.position.set(...place.sign); s.scale.setScalar(1.75); s.userData.place = place
   return s
 }
@@ -36,13 +43,24 @@ async function makeBoard(place: Place): Promise<THREE.Sprite> {
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = '700 100px Rubik'
   x.font = `700 ${Math.floor(Math.min(84, 100 * 620 / x.measureText(place.title!).width))}px Rubik`; x.textBaseline = 'middle'; x.fillText(place.title!, W / 2, 405)
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, opacity: 0 }))
+  const s = new THREE.Sprite(paper(map))
   s.position.set(...place.sign); s.scale.set(BOARD.w, BOARD.h, 1); s.userData.place = place; s.userData.board = true
   return s
 }
 /** Size of a sign now. `high`: 1 when she looks from above, where signs grow; boards only as far as their neighbours allow. */
 export function sizeSign(s: THREE.Sprite, near: boolean, high: number, pulse: number) {
   if (s.userData.board) { const k = (near ? 1.08 : 1) * Math.min(1.85, 1 + high * 0.9) * (1 + (pulse - 1) * 0.5); s.scale.set(BOARD.w * k, BOARD.h * k, 1) } else s.scale.setScalar((near ? 2.2 : 1.75) * (1 + high * 0.9) * pulse)
+}
+
+const v = new THREE.Vector3()
+/** A sign that would lie under the buttons at the side of the screen moves just out of their way. `box`: left, top, right and bottom of the buttons, in points. */
+export function dodge(s: THREE.Sprite, camera: THREE.PerspectiveCamera, box: [number, number, number, number] | null, k: number, w = innerWidth, h = innerHeight) {
+  let to = 0, down = 0; v.copy(s.position).applyMatrix4(camera.matrixWorldInverse)
+  if (box && v.z < -0.5) {
+    const scale = h / 2 / Math.tan(camera.fov * Math.PI / 360) / -v.z, x = w / 2 + v.x * scale, y = h / 2 - v.y * scale, rx = s.scale.x * scale / 2, ry = s.scale.y * scale / 2, [left, top, right, bottom] = box
+    if (x > left && x - rx < right + 6 && y + ry > top && y - ry < bottom) { const a = right + 6 - (x - rx), b = bottom + 6 - (y - ry); if (a <= b) to = a / scale / s.scale.x; else down = b / scale / s.scale.y }
+  }
+  s.center.x += (0.5 - Math.min(1.2, to) - s.center.x) * k; s.center.y += (0.5 + Math.min(1.2, down) - s.center.y) * k
 }
 
 /** "You are here", for the view from above: a pin whose tip rests on her head. */

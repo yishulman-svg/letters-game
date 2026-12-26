@@ -23,7 +23,7 @@ export function makeLanterns(places: Place[]): Lanterns {
   const g = new THREE.Group(), k = new Kit(), order = ALEFBET.filter(l => places.some(p => p.id === l)), spots = lanternSpots(order.length); g.name = 'lanterns'
   for (const [x, z] of POLES) { k.cyl('brown', 0.07, 0.1, TOP + 0.1, [x, TOP / 2, z]); k.ball('gold', 0.16, [x, TOP + 0.2, z]); k.cyl('cream', 0.2, 0.26, 0.3, [x, 0.15, z]) }
   for (const [a, b] of [[POLES[2], POLES[1]], [POLES[1], POLES[0]]]) k.tube('brown', Array.from({ length: 9 }, (_, i) => { const s = i / 8; return [a[0] + (b[0] - a[0]) * s, TOP - SAG * 4 * s * (1 - s), a[1] + (b[1] - a[1]) * s] as [number, number, number] }), 0.022)
-  k.g.traverse(o => { o.castShadow = true }); paint(k.g, { always: true }); g.add(k.g)
+  k.g.traverse(o => { o.castShadow = true }); paint(k.g, { always: true, melts: true }); g.add(k.g)
   // all letters on one picture
   const c = document.createElement('canvas'); c.width = c.height = CELLS * 128; const x = c.getContext('2d')!, map = new THREE.CanvasTexture(c)
   const write = () => { x.clearRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.font = '700 92px Rubik'; x.textAlign = 'center'; order.forEach((l, i) => { const m = x.measureText(l === 'י' ? 'ב' : l); x.fillText(l, (i % CELLS + 0.5) * 128, (Math.floor(i / CELLS) + 0.5) * 128 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2) }); map.needsUpdate = true }
@@ -36,9 +36,10 @@ export function makeLanterns(places: Place[]): Lanterns {
   const aGlow = new THREE.InstancedBufferAttribute(glow, 1); geo.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 2)); geo.setAttribute('glow', aGlow); geo.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
   const mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
     uniforms: { map: { value: map }, uAir: air }, toneMapped: false,
-    vertexShader: `attribute float cap, glow; attribute vec2 cell; attribute vec3 tint; varying float vCap, vG; varying vec2 vCell; varying vec3 vT, vP, vN; void main(){ vCap=cap; vG=glow; vCell=cell; vT=tint; vP=position; vN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform sampler2D map; uniform vec4 uAir; varying float vCap, vG; varying vec2 vCell; varying vec3 vT, vP, vN;
-      void main(){ float day=1.-uAir.y, light=.62+.38*max(0.,dot(normalize(vN),normalize(vec3(-.5,.7,.6)))); vec3 paper=mix(vec3(.72,.7,.76),mix(vT,vec3(1.),.12),vG);
+    vertexShader: `attribute float cap, glow; attribute vec2 cell; attribute vec3 tint; varying float vCap, vG; varying vec2 vCell; varying vec3 vT, vP, vN; varying float vFar; void main(){ vFar=distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz); vCap=cap; vG=glow; vCell=cell; vT=tint; vP=position; vN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D map; uniform vec4 uAir; varying float vCap, vG; varying vec2 vCell; varying vec3 vT, vP, vN; varying float vFar;
+      void main(){ if(smoothstep(1.9,2.9,vFar)<=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))) discard; // one that hangs right before the eye steps aside
+        float day=1.-uAir.y, light=.62+.38*max(0.,dot(normalize(vN),normalize(vec3(-.5,.7,.6)))); vec3 paper=mix(vec3(.72,.7,.76),mix(vT,vec3(1.),.12),vG);
         vec3 c=paper*light*mix(.42,1.,day); float mid=1.-smoothstep(0.,.34,abs(vP.y)); vec3 hot=mix(vT*vT*1.25,vec3(1.,.82,.45),.3+.35*mid); c=mix(c,hot*(.75+.85*mid),vG*mix(.3,1.,uAir.y)); c*=1.-.14*smoothstep(.75,1.,abs(sin(atan(vP.x,vP.z)*5.)));
         vec2 q=vP.xy*vec2(sign(vP.z),1.)/.4+.5; if(vCap<.5&&q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float a=texture2D(map,(vCell+q)/${CELLS}.).a; c=mix(c,mix(vec3(.33,.3,.42)*mix(.5,1.,day),mix(vec3(1.3,1.27,1.15),vec3(.36,.08,.1),uAir.y),vG),a); }
         if(vCap>.5) c=mix(vec3(.42,.27,.14),vec3(.85,.62,.2),vG)*light*mix(.45,1.,day);

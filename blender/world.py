@@ -102,7 +102,6 @@ def side_house(y, H, c, sh, dr):
 side_house(-3.4, 3.2, 'stone', 'turq', 'blue'); side_house(0, 4, 'stone3', 'blue', 'purple'); side_house(3.4, 3.4, 'stone2', 'leaf', 'red')
 h.cyl('stone2', (-3.2, 2.9, .4), .62, .8, n=20, bevel=.05); h.cyl('water', (-3.2, 2.9, .81), .5, .02, n=20); h.cyl('wood', (-3.2, 2.9, 1.5), .05, 1.5, n=6)
 olive(h, -3.4, -3.7, 1.2)
-for y in (-1.7, 1.7): h.cyl('white', (-1.9, y, 2.75), .012, 2.4, rot=(0, 90, 0), n=5)
 # ---- trees and flowers (the outer ring of trees is in south.py)
 for x, y in ((-4.6, -4.2), (4.4, -4.6), (-12, 4.6), (9.4, 4.2)): olive(g, x, y, 1.15)
 for x, y in ((-3.6, 3), (3.8, -2.6), (10, -2.2), (-10, -3.4), (13, 6)): flowers(g, x, y, ['pink', 'white', 'yellow'], 8, .8)

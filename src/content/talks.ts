@@ -14,7 +14,7 @@ export const CHOICES: Record<Choosing, Choice[]> = {
   cat: [W('mitzi', 'מִיצִי', 'מיצי'), W('lulu', 'לוּלוּ', 'לולו'), W('shoko', 'שׁוֹקוֹ', 'שוקו')],
 }
 export const MOODS = [{ id: 'good', text: 'שְׂמֵחָה' }, { id: 'tired', text: 'עֲיֵפָה' }, { id: 'sad', text: 'עֲצוּבָה' }] as const
-export const AGES = [5, 6, 7, 8], AMOUNTS = [1, 2, 3, 4, 5, 6]
+export const AGES = [4, 5, 6, 7, 8, 9], AMOUNTS = [1, 2, 3, 4, 5, 6]
 /** Who likes to ask what, when they are the one she meets. Anybody else, or Gabi, asks the next question. */
 export const ASKS: Record<string, Topic> = { savta: 'fruit', chanan: 'animal', tamar: 'hobby', racheli: 'letter' }
 export const TOPIC_NAMES: Record<Exclude<Topic, 'mood'>, string> = { name: 'השם', color: 'הצבע האהוב', fruit: 'הפרי האהוב', animal: 'החיה האהובה', hobby: 'מה היא אוהבת לעשות', cat: 'השם שנתנה לחתול', letter: 'האות האהובה', age: 'הגיל', apples: 'כמה תפוחים ביקשה' }

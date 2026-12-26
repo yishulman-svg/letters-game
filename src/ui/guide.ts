@@ -1,5 +1,5 @@
 import { LINES } from '../content/lines'
-import { svg } from './screen'
+import { more, svg } from './screen'
 
 /** One thing to know: the button or sign as it looks in the game, and a spoken line that explains it. */
 interface Row { icon: string; line: string }
@@ -58,6 +58,7 @@ export function guide(card: HTMLElement, voice: { say(lines: string[]): Promise<
     node('h2', '', card, p.title); const list = node('div', `rows${p.grid ? ' grid' : ''}`, card)
     const rows = p.rows.map((r): [HTMLElement, string] => { const b = node('button', 'row', list, `<span class="pic">${r.icon}</span><span>${TEXT.get(r.line)}</span>`); b.type = 'button'; return [b, r.line] })
     for (const r of rows) r[0].onclick = () => void read([r])
+    more(list)
     if (last) node('p', 'grown-note', card, 'להורים: ההתקדמות נשמרת רק במכשיר הזה. לדף ההורים: פותחים את המפה, בוחרים ״משחקים״ ולוחצים לחיצה ארוכה על ״להורים״.')
     const foot = node('div', 'foot', card), back = node('button', 'plain', foot, 'חֲזָרָה'), dots = node('span', 'pages', foot, PAGES.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')), next = node('button', 'plain main', foot, last ? 'בּוֹאִי נְשַׂחֵק!' : 'הָלְאָה')
     dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `עמוד ${at + 1} מתוך ${PAGES.length}`)

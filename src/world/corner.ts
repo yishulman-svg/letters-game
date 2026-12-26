@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GIFTS, giftsFor } from '../learning/levels'
+import { fuse } from './fuse'
 import { Kit } from './kit'
 import { paint } from './look'
 import { CORNER, CORNER_STOOLS } from './map'
@@ -16,7 +17,7 @@ export function makeCorner() {
   for (const s of [-1, 1]) { k.cyl('brown', 0.07, 0.08, 2.6, [s * 3.1, 1.3, -1.7]); k.ball('gold', 0.13, [s * 3.1, 2.66, -1.7]) }
   k.tube('white', [[-3.1, 2.5, -1.7], [0, 2.05, -1.7], [3.1, 2.5, -1.7]], 0.02)
   for (let i = 0; i < 9; i++) { const x = -2.6 + i * 0.65, y = 2.05 + (x / 3.1) ** 2 * 0.45; k.cyl(['pink', 'yellow', 'turquoise', 'purple'][i % 4], 0.17, 0, 0.34, [x, y - 0.17, -1.7], [0, 0, 0], 3) }
-  k.g.position.set(cx, 0, cz); k.g.traverse(o => { o.castShadow = o.receiveShadow = true }); paint(k.g); group.add(k.g)
+  paint(k.g); const rug = fuse(k.g); rug.position.set(cx, 0, cz); group.add(rug)
 
   // one flower for every finished journey, planted around the rug
   const bed = new THREE.Group(), flowers: { o: THREE.Object3D; size: number }[] = []; bed.position.set(cx, 0, cz); group.add(bed)

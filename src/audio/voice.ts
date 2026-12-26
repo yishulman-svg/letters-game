@@ -80,9 +80,10 @@ export class Voice {
   /** Fetches quietly what will be needed soon, so nothing waits later. What was not used for the longest time leaves the memory. */
   async preload(world: 'letters' | 'numbers' = 'letters') {
     const number = (id: string) => /^(num|and|op|tale|say_n|nlvl|track)_|^game_(n|track)/.test(id), first = (id: string) => /^(say|yes|syl|name|n?lvl|tab|num|and|op)/.test(id) ? 0 : 1
-    const todo = recorded.filter(id => number(id) === (world === 'numbers') && !this.files.has(id)).sort((a, b) => first(a) - first(b)).slice(0, KEEP), mine = this.fetching = {}
+    const spare = !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData // whoever asked to save data gets now only what is heard all the time
+    const todo = recorded.filter(id => number(id) === (world === 'numbers') && !this.files.has(id) && !(spare && first(id))).sort((a, b) => first(a) - first(b)).slice(0, KEEP), mine = this.fetching = {}
     await Promise.all([0, 1, 2, 3].map(async () => {
-      for (let id = todo.shift(); id && this.fetching === mine; id = todo.shift()) try { const r = await fetch(url(id)); if (r.ok) this.keep(id, await r.blob()) } catch { /* the direct address is used instead */ }
+      for (let id = todo.shift(); id && this.fetching === mine; id = todo.shift()) try { const r = await fetch(url(id), { priority: 'low' } as RequestInit); if (r.ok) this.keep(id, await r.blob()) } catch { /* the direct address is used instead */ }
     }))
   }
   private fetching: object = {}

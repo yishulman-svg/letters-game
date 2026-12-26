@@ -13,3 +13,14 @@ export const CAST: Record<string, { from: string; wear: Record<string, string>; 
   saba: { from: 'chanan', wear: { blue: '#8fa9d6', navy: '#4b4a63', purple: '#4b4a63', hairbrown: '#e6e2ea' }, beard: '#efecf2' },
   savta: { from: 'neighbour', wear: { purple: '#5b8bd6', blue: '#b79ae0', navy: '#5d5487', yellow: '#ffffff' } },
 }
+
+/** The kippah lies a little too flat on the round hair, which comes through its middle. Here it is arched as much as the head needs. Works on the loaded model, once. */
+export function archKippah(model: { traverse(f: (o: object) => void): void }) {
+  model.traverse(o => {
+    const m = o as { material?: { name: string }; geometry?: { getAttribute(n: string): { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number; setY(i: number, v: number): void; needsUpdate: boolean } } }
+    if (m.material?.name !== 'purple' || !m.geometry) return
+    const p = m.geometry.getAttribute('position')
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 2.05) p.setY(i, p.getY(i) + 0.055 * Math.sqrt(Math.max(0, 1 - Math.hypot(p.getX(i), p.getZ(i) + 0.17) / 0.29)))
+    p.needsUpdate = true
+  })
+}
