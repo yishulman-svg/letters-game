@@ -8,6 +8,7 @@ import { pickChoices } from '../learning/choices'
 import { strip } from '../learning/hebrew'
 import type { Step } from '../ui/screen'
 import { craft, Left, type Setting } from './craft'
+import { readLetter } from './penmanship'
 import { FINALS, rankWords, shuffle } from './plan'
 import { scriptAlike } from './script'
 
@@ -74,7 +75,7 @@ export function scriptChoices(letter: string, rng: Rng = Math.random): string[] 
 const scriptWords = (letter: string) => [...WORDS, ...VOWEL_WORDS.filter(v => !WORDS.some(w => w.id === v.id))].filter(w => { const t = strip(w.text); return t.includes(letter) || t.includes(FINALS[letter]?.shape ?? (letter === 'צ' ? 'ץ' : letter)) })
 /** One handwritten letter: see it next to print, write it, find it, and build a word in handwriting. */
 export async function playScript(l: Setting, letter: string, count = 1): Promise<boolean> {
-  const { screen, voice, signal, world, progress } = l, { check, say, wait, attempt, strike, buildWord, today } = craft(l), id = `k${letter}`, name = `name_${KEYS[letter]}`
+  const { screen, voice, signal, world, progress } = l, { check, say, wait, attempt, strike, buildWord, today, howToWrite } = craft(l), id = `k${letter}`, name = `name_${KEYS[letter]}`
   const final = letter === 'צ' ? { shape: 'ץ', name: 'name_tzadi_sofit' } : FINALS[letter]
   try {
     const go = attempt(id); world.pose('idle'); screen.activity('story', SCRIPT_STEPS)
@@ -83,7 +84,7 @@ export async function playScript(l: Setting, letter: string, count = 1): Promise
     screen.activity('trace', SCRIPT_STEPS); void voice.say(['say_trace'], { signal })
     for (const [shape, guided, sound] of [[letter, true, name], [letter, false, name], ...(final ? [[final.shape, true, final.name]] : [])] as [string, boolean, string][]) {
       if (shape !== letter) void voice.say(['say_final'], { signal })
-      const { arrows } = await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check(); if (arrows) go.miss(); await say([sound])
+      const { arrows, free } = await screen.trace(`k${shape}`, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(`k${shape}`, lines)); check(); if (arrows) go.miss(); await say([sound]); if (free?.note) await howToWrite(`k${shape}`, free.lines)
     }
     screen.clear(); world.pose('cheer'); await say(['yes_1'])
 

@@ -1,5 +1,5 @@
 import { strip } from '../learning/hebrew'
-import type { Reading } from '../activities/penmanship'
+import type { Note } from '../activities/penmanship'
 import { covers, Tracer, type Pt } from '../activities/strokes'
 
 const ICON: Record<string, string> = {
@@ -175,7 +175,7 @@ export class Screen {
   }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. `arrows`: she began on her own, and after a few tries they came back to help. */
-  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void, read?: (lines: Pt[][]) => Promise<Reading | null>): Promise<{ arrows: boolean; /** it was accepted because it could be read, although not along the lines */ free?: { lines: Pt[][]; read: Reading } }> {
+  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void, read?: (lines: Pt[][]) => Promise<false | { note: Note | null }>): Promise<{ arrows: boolean; /** it was accepted because it could be read, although not along the lines */ free?: { lines: Pt[][]; note: Note | null } }> {
     const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
     cv.setAttribute('aria-label', `כתיבת ${letter[0] === 'd' ? 'הספרה' : 'האות'} ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -183,7 +183,7 @@ export class Screen {
     // What she draws is shown as it is. It turns into the neat letter only when a stroke is right.
     let raf = 0, idle = performance.now(), told = false, finger = false, help = guided, drawn: Pt[] = [], parts: Pt[][] = [], gone: { lines: Pt[][]; at: number } | null = null, misses = 0, end = 0, changed = true
     // For reading: everything on the page, the lines that did not follow the model, and what was read in the end.
-    let sheet: Pt[][] = [], odd: Pt[][] = [], turn = 0, free: { lines: Pt[][]; read: Reading } | undefined
+    let sheet: Pt[][] = [], odd: Pt[][] = [], turn = 0, free: { lines: Pt[][]; note: Note | null } | undefined
     const line = (pts: Pt[], w: number, col: string, dash: number[] = []) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); if (pts.length === 1) c.lineTo(pts[0][0] + 0.01, pts[0][1]); c.lineWidth = w; c.strokeStyle = col; c.setLineDash(dash); c.stroke() }
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
@@ -226,8 +226,8 @@ export class Screen {
       const readIt = () => {
         const mine = ++turn, lines = sheet; end = window.setTimeout(() => { if (mine === turn && !free) { turn++; missed(odd) } }, 1500)
         void read!(lines).then(r => {
-          if (mine !== turn || finger || t.done || !r?.sure || r.digit !== Number(letter[1]) || (help && r.note) || !covers(lines.flat(), t.strokes.flat())) return
-          clearTimeout(end); end = window.setTimeout(() => { if (mine === turn) { free = { lines, read: r }; changed = true; praise() } }, 650) // she may still add a line
+          if (mine !== turn || finger || t.done || !r || (help && r.note) || !covers(lines.flat(), t.strokes.flat())) return
+          clearTimeout(end); end = window.setTimeout(() => { if (mine === turn) { free = { lines, note: r.note }; changed = true; praise() } }, 650) // she may still add a line
         })
       }
       const up = (cancel: boolean) => {

@@ -1,5 +1,5 @@
 import { DIGITS, DIGITS_ALSO, even, fit, opening } from './digits'
-import { smooth, unlike, type Pt } from './strokes'
+import { alsoOf, covers, likest, smooth, strokesOf, unlike, wrongShape, type Pt } from './strokes'
 
 /** What can still be better in a digit that was read: it faces the other way, a line was drawn from its end to its start, or the shape is hard to recognise. */
 export type Note = 'turn' | 'way' | 'shape'
@@ -17,23 +17,24 @@ function apart(a: Pt[], b: Pt[]): number {
   return row[N - 1] / N
 }
 const orders = <T>(xs: T[]): T[][] => xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map(r => [x, ...r]))
-const ways = new Map<number, Pt[][]>()
-const waysOf = (d: number) => ways.get(d) ?? ways.set(d, [DIGITS[d], ...DIGITS_ALSO[d] ?? []].map(w => along(fitAll(w.map(smooth))))).get(d)!
+const ways = new Map<string, Pt[][]>()
+/** `id`: a letter, a handwritten letter with a k, or a digit with a d. */
+const waysOf = (id: string) => ways.get(id) ?? ways.set(id, [strokesOf(id), ...alsoOf(id)].map(w => along(fitAll(w.map(smooth))))).get(id)!
 const fitAll = (lines: Pt[][]): Pt[][] => { const all = fit(lines.flat()); let i = 0; return lines.map(l => all.slice(i, i += l.length)) }
 const real = (lines: Pt[][]) => { const long = lines.map(l => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0)), most = Math.max(...long); return lines.filter((_, i) => long[i] > most * 0.12) }
 /** How well the path fits the ways that are taught: as it was drawn, and with some of its lines the other way round. The order of the lines does not matter. */
-export function path(lines: Pt[][], digit: number): { forward: number; back: number } {
+export function path(lines: Pt[][], id: string): { forward: number; back: number } {
   const ink = fitAll(real(lines)); if (!ink.length || ink.length > 3) return { forward: 0, back: 0 }
   // A bar that lies flat may be drawn from either side.
   const flat = ink.map(l => { const [p, q] = [l[0], l[l.length - 1]]; return Math.abs(p[1] - q[1]) < Math.abs(p[0] - q[0]) * 0.7 && Math.max(...l.map(r => r[1])) - Math.min(...l.map(r => r[1])) < Math.abs(p[0] - q[0]) }); let forward = Infinity, back = Infinity
-  for (let turned = 0; turned < 1 << ink.length; turned++) for (const o of orders(ink.map((l, i) => turned >> i & 1 ? [...l].reverse() : l))) { const p = along(o), d = Math.min(...waysOf(digit).map(w => apart(p, w))); if (ink.some((_, i) => turned >> i & 1 && !flat[i])) back = Math.min(back, d); else forward = Math.min(forward, d) }
+  for (let turned = 0; turned < 1 << ink.length; turned++) for (const o of orders(ink.map((l, i) => turned >> i & 1 ? [...l].reverse() : l))) { const p = along(o), d = Math.min(...waysOf(id).map(w => apart(p, w))); if (ink.some((_, i) => turned >> i & 1 && !flat[i])) back = Math.min(back, d); else forward = Math.min(forward, d) }
   return { forward, back }
 }
 /** How far the drawing is from the neat digit, wherever and however large it was written. */
 export const neat = (lines: Pt[][], digit: number) => { const ink = fit(lines.map(even).flat()); return Math.min(...[DIGITS[digit], ...DIGITS_ALSO[digit] ?? []].map(w => unlike(ink, fit(w.flatMap(smooth))))) }
 export const mirrored = (lines: Pt[][]) => lines.map(l => l.map(([x, y]): Pt => [100 - x, y]))
-/** A line that was clearly drawn from its end to its start. A 0 and an 8 close on themselves, so any beginning is good. */
-export const backwards = (lines: Pt[][], digit: number) => { if (digit === 0 || digit === 8) return false; const p = path(lines, digit); return p.forward > 9 && p.back < p.forward * 0.65 }
+/** A line that was clearly drawn from its end to its start. Some shapes close on themselves, so any beginning is good. */
+export const backwards = (lines: Pt[][], id: string) => { if (['d0', 'd8', 'ס', 'ם', 'kס'].includes(id)) return false; const p = path(lines, id); return p.forward > 9 && p.back < p.forward * 0.65 }
 /** A round part that stays wide open. */
 const gaping = (lines: Pt[][], digit: number) => {
   if (digit !== 0 && digit !== 8) return false
@@ -59,7 +60,18 @@ export function judge(lines: Pt[][], expected: number, look: (lines: Pt[][]) => 
   }
   if (is) {
     const far = neat(ink, expected) / ROUGH[expected], poor = a.digit !== expected || gaping(ink, expected) || (far > 1 && (a.confidence < 0.6 || best > 0.85)) || (far > 1.45 && best > 0.65)
-    return { digit: expected, sure: a.digit === expected ? a.confidence > 0.2 : best < 1, note: backwards(ink, expected) ? 'way' : poor ? 'shape' : null }
+    return { digit: expected, sure: a.digit === expected ? a.confidence > 0.2 : best < 1, note: backwards(ink, `d${expected}`) ? 'way' : poor ? 'shape' : null }
   }
   return { digit: a.digit, sure: a.confidence > 0.7 && best < 0.9, note: null }
+}
+const long = (lines: Pt[][]) => lines.reduce((t, l) => t + l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), 0)
+/**
+ * A letter written over the grey one in her own way: other lines, another order, a rest in the middle. It is right when it lies on the
+ * letter, is about as long, and looks like it more than like any other letter.
+ */
+export function readLetter(id: string, lines: Pt[][]): false | { note: Note | null } {
+  const ink = lines.filter(l => l.length > 1), model = strokesOf(id).map(smooth); if (!ink.length) return false
+  const much = long(ink) / long(model), points = ink.map(even).flat()
+  if (much > 1.45 || much < 0.6 || !covers(points, model.flat()) || wrongShape(id, points) || likest(id, points) !== id) return false
+  return { note: backwards(ink, id) ? 'way' : null }
 }

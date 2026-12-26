@@ -2,7 +2,8 @@ import { asked, type Line } from '../audio/voice'
 import { craft, Left, type Setting } from '../activities/craft'
 import type { Step } from '../ui/screen'
 import type { Place } from '../world/map'
-import { draw, pin, SIGNS, strip, showHow, SumCard } from './card'
+import { showHow } from '../ui/how'
+import { draw, pin, SIGNS, strip, SumCard } from './card'
 import { read, warmUp } from '../activities/reader'
 import { STALLS, stallKey, type Task } from './content'
 import { BLUE, crateOf, layer, styleOf, WOOD } from './lay'
@@ -81,7 +82,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     if (!better) { if (!praised && hand.every(h => !h.read.note)) { praised = true; await say(['pen_neat']) } return }
     if (shownHow.size > 1) return // twice in a visit is enough
     const { digit, note } = better.read; shownHow.add(digit); void voice.say([`pen_${note!}` as Line], { signal })
-    if (!await showHow(screen, signal, digit, better.lines, note!).catch(() => { throw new Left() })) { voice.hush(); return screen.clear() }
+    if (!await showHow(screen, signal, `d${digit}`, better.lines, note!).catch(() => { throw new Left() })) { voice.hush(); return screen.clear() }
     newCard(); card.exercise(null); card.page(digit); void voice.say([...spoken(digit), 'say_n_write'], { signal }); await next(); voice.hush()
     const now = card.hand[0]?.read; screen.clear(); if (now?.digit === digit && !now.note) voice.chime(4); await say([now?.digit === digit && !now.note ? 'pen_better' : 'pen_try'])
   }
@@ -166,7 +167,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
       screen.activity('trace', steps); world.pose('idle'); const n = counting && stall.id === 'bakery' && level === 1 ? tale.task.a : last
       for (const d of String(n)) { // 11 is written with two ones, and 100 with two zeros
         await say([...spoken(Number(d)), 'say_n_write'])
-        for (const guided of level > 1 ? [false] : n > 9 ? [true] : [true, false]) { const { free } = await screen.trace(`d${d}`, guided, signal, k => voice.chime(k), () => void voice.say(['say_n_write'], { signal }), lines => read([lines], [Number(d)]).then(r => r[0])); check(); if (free) await penmanship([free]) }
+        for (const guided of level > 1 ? [false] : n > 9 ? [true] : [true, false]) { const { free } = await screen.trace(`d${d}`, guided, signal, k => voice.chime(k), () => void voice.say(['say_n_write'], { signal }), lines => read([lines], [Number(d)]).then(([r]) => !!r?.sure && r.digit === Number(d) && { note: r.note })); check(); if (free) await penmanship([{ lines: free.lines, read: { digit: Number(d), sure: true, note: free.note } }]) }
       }
       screen.clear(); await say(spoken(n))
     }

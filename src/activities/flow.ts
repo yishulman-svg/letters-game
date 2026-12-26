@@ -7,6 +7,7 @@ import type { Progress } from '../learning/store'
 import type { Screen } from '../ui/screen'
 import type { Place } from '../world/map'
 import { bounce, craft, ease, Left, type World } from './craft'
+import { readLetter } from './penmanship'
 import { makeLetter, makeThing } from '../world/things'
 import { LEVELS, levelKey } from '../learning/levels'
 import type { Step } from '../ui/screen'
@@ -25,7 +26,7 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   const id = place.id, key = KEYS[id], syl = soundOf(id), isEnd = id === 'ץ', [sx, sz] = place.stand
   const known = [...new Set([...progress.done, id])], solid = LETTERS.map(x => x.id).filter(x => progress.items[x] && isMastered(progress.items[x]))
   const level = l.level, steps: Step[] = level === 3 && progress.done.includes(id) ? ['trace', 'hunt', 'build'] : ['story', 'trace', 'hunt', 'build']
-  const { add, every, check, wait, say, move, learn, attempt, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
+  const { howToWrite, add, every, check, wait, say, move, learn, attempt, person, thing, strike, buildWord, props, today } = craft({ ...l, at: place.stand })
   /** The lesson as a whole counts once: any mistake in it is noted at once, and only a lesson without one shows that she knows the letter.
    *  Another letter that she mixed up is noted as well. */
   const whole = attempt(id), slips = new Set<string>([id]), slip = (x: string) => { whole.miss(); if (!slips.has(x)) { slips.add(x); learn(x, false) } }
@@ -72,14 +73,14 @@ export async function playPlace(l: Lesson): Promise<boolean> {
   async function write() {
     screen.activity('trace', steps); void voice.say(['say_trace'], { signal })
     for (const guided of level < 3 ? [true, false] : [false]) { // in level 3 she writes without help
-      const { arrows } = await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
+      const { arrows, free } = await screen.trace(id, guided, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(id, lines)); check()
       if (arrows) whole.miss() // on her own she needed the arrows again
-      await say([syl])
+      await say([syl]); if (free?.note) await howToWrite(id, free.lines)
     }
     const last = FINALS[id]
     if (last && level < 3) { // the shape it takes at the end of a word
       void voice.say(['say_final', last.name], { signal })
-      await screen.trace(last.shape, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal })); check()
+      await screen.trace(last.shape, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async lines => readLetter(last.shape, lines)); check()
       await say([last.name])
     }
     screen.clear(); world.pose('cheer'); await say([praise()])

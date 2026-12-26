@@ -45,7 +45,7 @@ export const ALSO: Record<string, Pt[][][]> = {
 }
 /** Print letters by name; handwritten ones with a k in front, as in 'kא', and digits with a d, as in 'd7'. */
 export const strokesOf = (id: string): Pt[][] => id[0] === 'k' ? SCRIPT[id[1]] : id[0] === 'd' ? DIGITS[id[1]] : STROKES[id]
-const alsoOf = (id: string): Pt[][][] => (id[0] === 'd' ? DIGITS_ALSO[id[1]] : ALSO[id]) ?? []
+export const alsoOf = (id: string): Pt[][][] => (id[0] === 'd' ? DIGITS_ALSO[id[1]] : ALSO[id]) ?? []
 /** The others of its own kind: a digit is never taken for a letter. */
 const family = (id: string): [string, string[]] => id[0] === 'k' ? ['k', Object.keys(SCRIPT)] : id[0] === 'd' ? ['d', Object.keys(DIGITS)] : ['', Object.keys(STROKES)]
 const mix = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
@@ -173,6 +173,12 @@ const SHAPES = new Map<string, Pt[][]>()
 /** The whole letter as points, once. The taught ways of one letter all give the same shape, except ש with an upright middle; those of a digit do not (an open 4, a closed 4). */
 const shapesOf = (id: string): Pt[][] => SHAPES.get(id) ?? SHAPES.set(id, [strokesOf(id), ...(id[0] === 'd' ? alsoOf(id) : id === 'ש' ? alsoOf(id).slice(1, 2) : [])].map(w => w.flatMap(smooth))).get(id)!
 const nearest = (ink: Pt[], id: string, enough?: number) => Math.min(...shapesOf(id).map(s => unlike(ink, s, enough)))
+/** The one of its kind that the drawing looks like most. */
+export function likest(id: string, ink: Pt[]): string {
+  const [k, others] = family(id); let best = nearest(ink, id), out = id
+  for (const l of others) if (k + l !== id) { const d = nearest(ink, k + l, best / 2); if (d < best) { best = d; out = k + l } }
+  return out
+}
 /** The path was right but the drawing clearly is another letter: a base that sticks out makes כ into ב, a gap makes ח into ה. */
 const CLEARLY = 0.62
 export function looksLikeAnother(id: string, ink: Pt[], atMost = Infinity): boolean {

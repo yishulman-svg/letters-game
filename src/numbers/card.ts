@@ -1,6 +1,6 @@
-import type { Note, Reading } from '../activities/penmanship'
+import type { Reading } from '../activities/penmanship'
 import { read } from '../activities/reader'
-import { smooth, strokesOf, type Pt } from '../activities/strokes'
+import type { Pt } from '../activities/strokes'
 import { svg, type Screen } from '../ui/screen'
 import { answerOf, written } from './plan'
 import type { Task } from './content'
@@ -144,17 +144,4 @@ export class SumCard {
     again.onclick = wipe; requestAnimationFrame(draw); const watch = new ResizeObserver(draw); watch.observe(cv); this.signal.addEventListener('abort', () => watch.disconnect(), { once: true })
     return { wipe }
   }
-}
-/** Beside her own digit, the same one is written slowly the way it is taught. She goes on whenever she likes, or tries it herself. True: she wants to try. */
-export function showHow(screen: Screen, signal: AbortSignal, digit: number, mine: Pt[][], note: Note): Promise<boolean> {
-  const card = screen.open(`hand ${note}`), row = el('div', 'pages', card); row.dir = 'rtl'
-  const box = (cls: string, label: string, body: string) => el('div', cls, row, `<svg viewBox="0 0 100 100" role="img" aria-label="${label}">${body}</svg>`)
-  const d = (l: Pt[]) => 'M' + (l.length < 2 ? [...l, ...l] : l).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L'), long = (l: Pt[]) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0)
-  const dot = (p: Pt) => `<circle class="begin" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="6.500"/>`
-  box('mine', 'הספרה שכתבת', mine.map(l => `<path d="${d(l)}"/>`).join('') + (note === 'way' ? dot(mine[0][0]) : ''))
-  el('span', 'to', row, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500l-6.500 6.500 6.500 6.500" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>')
-  const neat = strokesOf(`d${digit}`).map(smooth); let at = 0.5
-  box('neat', `כך כותבים ${digit}`, neat.map(l => `<path class="pale" d="${d(l)}"/>`).join('') + neat.map(l => { const n = long(l), t = n / 62, out = `<path class="pen" d="${d(l)}" style="--n:${n.toFixed(0)};animation-duration:${t.toFixed(2)}s;animation-delay:${at.toFixed(2)}s"/>`; at += t + 0.35; return out }).join('') + dot(neat[0][0]))
-  const keys = el('div', 'tiles', card), more = button('tile again-pen', 'לנסות לכתוב', `${svg('trace')}<b>לְנַסּוֹת</b>`, keys), on = button('ok', 'להמשיך', svg('ok'), keys)
-  return new Promise((ok, no) => { if (signal.aborted) return no(new Error('left')); signal.addEventListener('abort', () => no(new Error('left')), { once: true }); more.onclick = () => ok(true); on.onclick = () => ok(false) })
 }

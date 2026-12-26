@@ -7,7 +7,10 @@ import type { Progress } from '../learning/store'
 import type { Screen } from '../ui/screen'
 import type { Point } from '../world/map'
 import { makeThing } from '../world/things'
+import { showHow } from '../ui/how'
+import { readLetter } from './penmanship'
 import { pieceSound, scriptTiles, wordTiles } from './plan'
+import type { Pt } from './strokes'
 import { WORD_PEOPLE, WORD_THINGS } from './stories'
 
 export interface Actor { object: THREE.Object3D; act(name: string): void; update(dt: number): void }
@@ -99,7 +102,12 @@ export function craft({ world, voice, screen, progress, save, signal, at: [sx, s
     screen.light(-1); await say([line]); go.pass()
     await alive(w.id, w.text, script); await say([line, 'yes_1']); return go.clean
   }
-  return { add, every, check, wait, say, explain, scene, skipped, move, learn, attempt, person, thing, strike, buildWord, props, today }
+  /** She wrote it well, but from the end to the start: shown once, and she may go on at once or try it. */
+  async function howToWrite(id: string, lines: Pt[][]) {
+    void voice.say(['pen_way_l'], { signal }); const again = await showHow(screen, signal, id, lines, 'way').catch(() => { throw new Left() }); voice.hush(); if (!again) return
+    await screen.trace(id, true, signal, n => voice.chime(n), () => void voice.say(['say_trace'], { signal }), async l => readLetter(id, l)); check(); await say(['pen_better_l'])
+  }
+  return { howToWrite, add, every, check, wait, say, explain, scene, skipped, move, learn, attempt, person, thing, strike, buildWord, props, today }
 }
 /** Frees the memory of shapes made for one lesson only. People are kept and used again. */
 export function scrap(o: THREE.Object3D) {
