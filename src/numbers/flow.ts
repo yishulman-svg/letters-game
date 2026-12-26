@@ -2,7 +2,8 @@ import { asked, type Line } from '../audio/voice'
 import { craft, Left, type Setting } from '../activities/craft'
 import type { Step } from '../ui/screen'
 import type { Place } from '../world/map'
-import { draw, pin, SIGNS, strip, SumCard } from './card'
+import { draw, pin, SIGNS, strip, showHow, SumCard } from './card'
+import { read, warmUp } from '../activities/reader'
 import { STALLS, stallKey, type Task } from './content'
 import { BLUE, crateOf, layer, styleOf, WOOD } from './lay'
 import { alike, answerOf, itemOf, mixed, options, placesNear, question, sayNumber, solved, spoken, starsAt, tasks } from './plan'
@@ -18,7 +19,7 @@ const told = new Map<string, string>()
 /** One stall: a story, moving and counting, exercises, and writing. Ends quietly if she leaves. True when it is the first time. */
 export async function playStall(setting: Setting, place: Place, level: number, colour: () => void): Promise<boolean> {
   const { world, voice, screen, progress, save, signal } = setting, stall = STALLS.find(s => s.id === place.id)!, steps = STEPS[level - 1]
-  const tools = craft(setting), { add, every, check, wait, say, explain, scene, skipped, attempt, strike, today } = tools
+  warmUp(); const tools = craft(setting), { add, every, check, wait, say, explain, scene, skipped, attempt, strike, today } = tools
   let card: SumCard, table: Table
   const newCard = () => card = new SumCard(screen, signal)
   const newTable = () => { table?.end(); return table = new Table(world.camera, add, every, () => card.top, signal) }
@@ -38,7 +39,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     newCard(); if (!laid) newTable().visible = false
     const pose = () => {
       card.exercise(bare || row || (pair && !sign) ? null : t, true, sign); card.draw(row ? strip(t, look !== 'digits' || helped) : helped ? null : look === 'here' ? pin(a) : look === 'picture' ? draw(t, other) : null)
-      const pad = write ? card.page(String(right).length) : (card.choices(left, pair, names), null)
+      const pad = write ? card.page(right) : (card.choices(left, pair, names), null)
       if (look !== 'objects' && !helped && !(bare && (look === 'find' || look === 'digits'))) card.offerHelp()
       return pad
     }
@@ -69,7 +70,20 @@ export async function playStall(setting: Setting, place: Place, level: number, c
     }
     if (write) voice.chime(3); card!.right(right, names?.get(right)); voice.chime(4); if (row) card!.draw(strip(t, true, right, true))
     if (look === 'objects' || helped) for (const id of ['all', 'ones']) for (const p of table.in(id)) p.hop = 1
-    await say(sign && !right ? ['say_n_equal'] : pair ? spoken(right) : solved(t)); looked ? go.shown() : go.pass(); await wait(350); table.end(); strike(); screen.clear(); return { answer: right, looked }
+    const hand = write ? card!.hand : []
+    await say(sign && !right ? ['say_n_equal'] : pair ? spoken(right) : solved(t)); looked ? go.shown() : go.pass(); await wait(350); table.end(); strike(); screen.clear(); await penmanship(hand); return { answer: right, looked }
+  }
+  /** After a right answer: a kind word about the writing, or one digit to look at again. It never changes the answer, and she may go on at once. */
+  const shownHow = new Set<number>(); let praised = false
+  async function penmanship(hand: SumCard['hand']) {
+    if (!hand.length) return
+    const better = (['turn', 'way', 'shape'] as const).flatMap(n => hand.filter(h => h.read.note === n && !shownHow.has(h.read.digit)))[0]
+    if (!better) { if (!praised && hand.every(h => !h.read.note)) { praised = true; await say(['pen_neat']) } return }
+    if (shownHow.size > 1) return // twice in a visit is enough
+    const { digit, note } = better.read; shownHow.add(digit); void voice.say([`pen_${note!}` as Line], { signal })
+    if (!await showHow(screen, signal, digit, better.lines, note!).catch(() => { throw new Left() })) { voice.hush(); return screen.clear() }
+    newCard(); card.exercise(null); card.page(digit); void voice.say([...spoken(digit), 'say_n_write'], { signal }); await next(); voice.hush()
+    const now = card.hand[0]?.read; screen.clear(); if (now?.digit === digit && !now.note) voice.chime(4); await say([now?.digit === digit && !now.note ? 'pen_better' : 'pen_try'])
   }
 
   // ---- moving and counting
@@ -152,7 +166,7 @@ export async function playStall(setting: Setting, place: Place, level: number, c
       screen.activity('trace', steps); world.pose('idle'); const n = counting && stall.id === 'bakery' && level === 1 ? tale.task.a : last
       for (const d of String(n)) { // 11 is written with two ones, and 100 with two zeros
         await say([...spoken(Number(d)), 'say_n_write'])
-        for (const guided of level > 1 ? [false] : n > 9 ? [true] : [true, false]) { await screen.trace(`d${d}`, guided, signal, k => voice.chime(k), () => void voice.say(['say_n_write'], { signal })); check() }
+        for (const guided of level > 1 ? [false] : n > 9 ? [true] : [true, false]) { const { free } = await screen.trace(`d${d}`, guided, signal, k => voice.chime(k), () => void voice.say(['say_n_write'], { signal }), lines => read([lines], [Number(d)]).then(r => r[0])); check(); if (free) await penmanship([free]) }
       }
       screen.clear(); await say(spoken(n))
     }

@@ -30,11 +30,11 @@ DIGITS_ALSO[8].push(DIGITS[8].map(s => s.map(([x, y]): Pt => [100 - x, y])))
 // ---- which digit did she write on an empty page?
 const size = (p: Pt[]) => { const xs = p.map(q => q[0]), ys = p.map(q => q[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } }
 /** Placed in the same box whatever its size, but never stretched wide: a 1 stays thin. */
-const fit = (p: Pt[]): Pt[] => { const b = size(p), k = 72 / Math.max(b.h, b.w, 1), wide = Math.min(1.25, Math.max(0.8, 48 / Math.max(b.w * k, 1))), s = b.w * k > 22 ? wide : 1; return p.map(([x, y]) => [50 + (x - b.x - b.w / 2) * k * s, 50 + (y - b.y - b.h / 2) * k]) }
-const even = (s: Pt[]): Pt[] => { const out: Pt[] = [s[0]]; for (const p of s) { const q = out[out.length - 1], d = Math.hypot(p[0] - q[0], p[1] - q[1]), n = Math.floor(d / 2); for (let i = 1; i <= n; i++) out.push([q[0] + (p[0] - q[0]) * i / n, q[1] + (p[1] - q[1]) * i / n]) } return out }
+export const fit = (p: Pt[]): Pt[] => { const b = size(p), k = 72 / Math.max(b.h, b.w, 1), wide = Math.min(1.25, Math.max(0.8, 48 / Math.max(b.w * k, 1))), s = b.w * k > 22 ? wide : 1; return p.map(([x, y]) => [50 + (x - b.x - b.w / 2) * k * s, 50 + (y - b.y - b.h / 2) * k]) }
+export const even = (s: Pt[]): Pt[] => { const out: Pt[] = [s[0]]; for (const p of s) { const q = out[out.length - 1], d = Math.hypot(p[0] - q[0], p[1] - q[1]), n = Math.floor(d / 2); for (let i = 1; i <= n; i++) out.push([q[0] + (p[0] - q[0]) * i / n, q[1] + (p[1] - q[1]) * i / n]) } return out }
 const length = (p: Pt[]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0)
 /** The widest opening around a point, in degrees. A closed ring has only small ones. */
-function opening(p: Pt[], cx: number, cy: number): number {
+export function opening(p: Pt[], cx: number, cy: number): number {
   const a = p.map(([x, y]) => Math.atan2(y - cy, x - cx) * 180 / Math.PI).sort((x, y) => x - y); if (!a.length) return 360
   return a.reduce((most, x, i) => Math.max(most, (i + 1 < a.length ? a[i + 1] : a[0] + 360) - x), 0)
 }

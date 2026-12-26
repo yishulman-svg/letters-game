@@ -164,6 +164,11 @@ export function unlike(ink: Pt[], shape: Pt[], enough = Infinity): number {
   }
   return off
 }
+/** Her lines lie on the model and leave no part of it empty, give or take a finger. */
+export function covers(ink: Pt[], model: Pt[]): boolean {
+  const far = (some: Pt[], all: Pt[]) => some.map(p => Math.min(...all.map(q => dist(p, q)))).sort((a, b) => a - b)[Math.floor(some.length * 0.9)]
+  return far(thin(ink, 2), model) < 19 && far(thin(model, 2), ink) < 19
+}
 const SHAPES = new Map<string, Pt[][]>()
 /** The whole letter as points, once. The taught ways of one letter all give the same shape, except ש with an upright middle; those of a digit do not (an open 4, a closed 4). */
 const shapesOf = (id: string): Pt[][] => SHAPES.get(id) ?? SHAPES.set(id, [strokesOf(id), ...(id[0] === 'd' ? alsoOf(id) : id === 'ש' ? alsoOf(id).slice(1, 2) : [])].map(w => w.flatMap(smooth))).get(id)!

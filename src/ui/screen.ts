@@ -1,5 +1,6 @@
 import { strip } from '../learning/hebrew'
-import { Tracer, type Pt } from '../activities/strokes'
+import type { Reading } from '../activities/penmanship'
+import { covers, Tracer, type Pt } from '../activities/strokes'
 
 const ICON: Record<string, string> = {
   play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>',
@@ -174,13 +175,15 @@ export class Screen {
   }
 
   /** Write the letter with a finger. `guided` shows arrows and a moving light. `arrows`: she began on her own, and after a few tries they came back to help. */
-  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void): Promise<{ arrows: boolean }> {
+  trace(letter: string, guided: boolean, signal: AbortSignal, onStroke: (n: number) => void, onStuck: () => void, read?: (lines: Pt[][]) => Promise<Reading | null>): Promise<{ arrows: boolean; /** it was accepted because it could be read, although not along the lines */ free?: { lines: Pt[][]; read: Reading } }> {
     const card = this.open('trace'), cv = el('canvas', '', card), c = cv.getContext('2d')!, t = new Tracer(letter, !guided)
     cv.setAttribute('aria-label', `כתיבת ${letter[0] === 'd' ? 'הספרה' : 'האות'} ${letter.at(-1)} עם האצבע`); cv.setAttribute('role', 'img')
     const tint = getComputedStyle(this.root).getPropertyValue('--tint') || '#7c4dff', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     const thick = letter[0] === 'k' ? 9 : 17, ink = thick - 1
     // What she draws is shown as it is. It turns into the neat letter only when a stroke is right.
     let raf = 0, idle = performance.now(), told = false, finger = false, help = guided, drawn: Pt[] = [], parts: Pt[][] = [], gone: { lines: Pt[][]; at: number } | null = null, misses = 0, end = 0, changed = true
+    // For reading: everything on the page, the lines that did not follow the model, and what was read in the end.
+    let sheet: Pt[][] = [], odd: Pt[][] = [], turn = 0, free: { lines: Pt[][]; read: Reading } | undefined
     const line = (pts: Pt[], w: number, col: string, dash: number[] = []) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); if (pts.length === 1) c.lineTo(pts[0][0] + 0.01, pts[0][1]); c.lineWidth = w; c.strokeStyle = col; c.setLineDash(dash); c.stroke() }
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
@@ -193,14 +196,15 @@ export class Screen {
       c.setTransform(size / 112, 0, 0, size / 112, size * 6 / 112, size * 6 / 112); c.clearRect(-6, -6, 112, 112); c.lineCap = c.lineJoin = 'round'
       for (const s of plain) line(s, thick, '#e9e2f3')
       if (help) for (const s of plain) line(s, 1.1, '#b9adcf', [1.5, 4])
-      plain.forEach((s, i) => { if (i < t.stroke) line(s, ink, tint) })
-      if (!t.done) {
+      plain.forEach((s, i) => { if (i < t.stroke || free) line(s, ink, tint) })
+      if (!t.done && !free) {
         const s = plain[t.stroke], from = s[t.reached]
         if (help) {
           for (const f of [0.35, 0.7]) { const i = Math.round((s.length - 1) * f); if (i > t.reached + 3) arrow(s[i], s[Math.min(i + 2, s.length - 1)]) }
           if (!finger && !calm) { const k = (Math.max(0, now - idle) / 1700) % 1.25, i = Math.min(s.length - 1, Math.round(t.reached + (s.length - 1 - t.reached) * Math.min(1, k))); dot(s[i], 5, '#ffffffcc'); dot(s[i], 3.4, '#ffc93c') }
         }
         for (const p of parts) line(p, ink * 0.62, tint)
+        for (const p of odd) line(p, ink * 0.62, tint)
         if (!finger) {
           const big = gone && !calm ? 1 + 0.5 * Math.abs(Math.sin((now - gone.at) / 160)) : 1 // here is the place to try again
           dot(from, thick * 0.38 * big, '#fff'); dot(from, thick * 0.28 * big, '#19b56b')
@@ -213,19 +217,29 @@ export class Screen {
     const dot = (p: Pt, r: number, col: string) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = col; c.fill() }
     const arrow = (p: Pt, q: Pt) => { c.save(); c.translate(...p); c.rotate(Math.atan2(q[1] - p[1], q[0] - p[0])); c.beginPath(); c.moveTo(-2.5, -3.6); c.lineTo(3, 0); c.lineTo(-2.5, 3.6); c.setLineDash([]); c.lineWidth = 2.3; c.strokeStyle = '#7d6ba3'; c.stroke(); c.restore() }
     return new Promise(done => {
-      const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done({ arrows: help && !guided }) }
+      const finish = () => { cancelAnimationFrame(raf); clearTimeout(end); signal.removeEventListener('abort', finish); done({ arrows: help && !guided, free }) }
       const at = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6] }
       const praise = () => { cv.classList.add('won'); onStroke(t.strokes.length); end = window.setTimeout(finish, 600) }
       const go = (e: PointerEvent) => { const all = e.getCoalescedEvents?.() ?? []; changed = true; for (const x of all.length ? all : [e]) { const p = at(x); t.move(p); drawn.push(p) } idle = performance.now(); told = false }
+      const missed = (lines: Pt[][]) => { gone = { lines: t.reached ? lines : [...parts, ...lines], at: performance.now() }; odd = []; sheet = []; changed = true; if (!t.reached) parts = []; if (++misses % 2 === 0) onStuck(); if (misses > 2) help = true } // the arrows come back
+      /** She wrote in her own way. When it lies on the model and can be read, it is right; with arrows, only when it also began where it should. */
+      const readIt = () => {
+        const mine = ++turn, lines = sheet; end = window.setTimeout(() => { if (mine === turn && !free) { turn++; missed(odd) } }, 1500)
+        void read!(lines).then(r => {
+          if (mine !== turn || finger || t.done || !r?.sure || r.digit !== Number(letter[1]) || (help && r.note) || !covers(lines.flat(), t.strokes.flat())) return
+          clearTimeout(end); end = window.setTimeout(() => { if (mine === turn) { free = { lines, read: r }; changed = true; praise() } }, 650) // she may still add a line
+        })
+      }
       const up = (cancel: boolean) => {
         if (!finger) return
-        finger = false; changed = true; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []
+        finger = false; changed = true; idle = performance.now(); const r = t.lift(cancel), mine = drawn; drawn = []; if (!cancel) sheet = [...sheet, mine]
+        if (read && !t.done && (odd.length || r === 'miss')) { if (r === 'miss') odd = [...odd, mine]; else if (r === 'part') parts.push(mine); if (odd.length) readIt(); return }
         if (r === 'part') parts.push(mine)
         else if (r === 'done') { parts = []; misses = 0; if (!t.done) onStroke(t.stroke) }
-        else if (r === 'miss') { gone = { lines: t.reached ? [mine] : [...parts, mine], at: performance.now() }; if (!t.reached) parts = []; if (++misses % 2 === 0) onStuck(); if (misses > 2) help = true } // the arrows come back
+        else if (r === 'miss') missed([mine])
         if (t.done) end = window.setTimeout(praise, 700) // time to add a line, if she thinks one is missing; only then is it right
       }
-      cv.onpointerdown = e => { if (!e.isPrimary || cv.classList.contains('won')) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); finger = true; drawn = []; go(e) }
+      cv.onpointerdown = e => { if (!e.isPrimary || cv.classList.contains('won')) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } clearTimeout(end); turn++; finger = true; drawn = []; go(e) }
       cv.onpointermove = e => { if (finger && e.isPrimary) go(e) }
       cv.onpointerup = e => { if (e.isPrimary) up(false) }; cv.onpointercancel = e => { if (e.isPrimary) up(true) }
       cv.addEventListener('contextrestored', () => { changed = true }); void document.fonts.load('700 10px Rubik', '1').then(() => { changed = true }, () => {})

@@ -1,5 +1,6 @@
-import { readDigit } from '../activities/digits'
-import type { Pt } from '../activities/strokes'
+import type { Note, Reading } from '../activities/penmanship'
+import { read } from '../activities/reader'
+import { smooth, strokesOf, type Pt } from '../activities/strokes'
 import { svg, type Screen } from '../ui/screen'
 import { answerOf, written } from './plan'
 import type { Task } from './content'
@@ -113,20 +114,29 @@ export class SumCard {
   next(): Promise<Answer> { return new Promise((ok, no) => { if (this.signal.aborted) return no(new Error('left')); this.signal.addEventListener('abort', () => no(new Error('left')), { once: true }); this.wait = ok }) }
   wrong(n: number) { const b = this.tray.querySelector<HTMLButtonElement>(`[data-n="${n}"]`); if (b) { b.classList.add('no'); b.disabled = true; setTimeout(() => b.classList.add('used'), 500) } }
   right(n: number, name = String(n)) { if (this.box) { this.box.textContent = name; this.box.classList.add('full') } for (const b of this.tray.querySelectorAll<HTMLButtonElement>('.tile')) { b.disabled = true; if (b.dataset.n === String(n)) b.classList.add('yes'); else b.classList.add('used') } this.noHelp() }
-  /** An empty page with one square for each digit. Nothing is read until she says that she has finished, so she may stop and think. */
-  page(digits: number) {
+  /** How she wrote the last answer: her own lines, and what was read, one for each digit. */
+  hand: { lines: Pt[][]; read: Reading }[] = []
+  /** An empty page with one square for each digit. Nothing is read until she says that she has finished, so she may stop and think. `right`: what should be there. */
+  page(right: number) {
+    const digits = String(right).length; this.hand = []
     this.tray.hidden = false; this.tray.className = 'tiles pad'; this.tray.dir = 'ltr'; this.tray.replaceChildren()
     const cv = el('canvas', '', this.tray), again = button('wipe', 'למחוק ולכתוב שוב', svg('turn'), this.tray), end = button('ok', 'סיימתי', svg('ok'), this.tray), c = cv.getContext('2d')!; cv.style.aspectRatio = String(digits); cv.style.setProperty('--d', String(digits)); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'דף לכתיבת התשובה עם האצבע')
-    const lines: Pt[][][] = Array.from({ length: digits }, () => []), tint = '#7c4dff'; let now: Pt[] | null = null, at = 0
+    const lines: Pt[][][] = Array.from({ length: digits }, () => []), tint = '#7c4dff'; let now: Pt[] | null = null, at = 0, reading = false
     const draw = () => {
-      end.disabled = !!now || lines.some(l => !l.length)
+      end.disabled = !!now || reading || lines.some(l => !l.length)
       const h = Math.round(cv.clientHeight * Math.min(devicePixelRatio, 2)); if (!h) return; if (cv.height !== h) { cv.height = h; cv.width = h * digits }
       c.setTransform(h / 100, 0, 0, h / 100, 0, 0); c.clearRect(0, 0, 100 * digits, 100); c.lineCap = c.lineJoin = 'round'
       for (let i = 0; i < digits; i++) { c.fillStyle = '#fff'; c.strokeStyle = '#cbbfe0'; c.lineWidth = 2; c.setLineDash([5, 5]); c.beginPath(); c.roundRect(i * 100 + 4, 4, 92, 92, 14); c.fill(); c.stroke(); c.setLineDash([]); c.strokeStyle = tint; c.lineWidth = 9; for (const l of lines[i]) { c.beginPath(); l.forEach(([x, y], n) => n ? c.lineTo(x + i * 100, y) : c.moveTo(x + i * 100, y)); if (l.length === 1) c.lineTo(l[0][0] + i * 100 + 0.1, l[0][1]); c.stroke() } }
     }
     const spot = (e: PointerEvent): Pt => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 100 * digits, (e.clientY - r.top) / r.height * 100] }
-    end.onclick = () => { const all = lines.map(readDigit); if (all.some(d => !d || !d.sure)) return this.answer('unclear'); this.answer(all.reduce((s, d) => s * 10 + d!.digit, 0)) }
-    cv.onpointerdown = e => { if (!e.isPrimary || !this.wait) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } const p = spot(e); at = Math.min(digits - 1, Math.max(0, Math.floor(p[0] / 100))); now = [[p[0] - at * 100, p[1]]]; lines[at].push(now); draw() }
+    end.onclick = async () => {
+      if (reading) return; reading = true; end.disabled = true
+      const mine = lines.map(l => l.map(s => [...s])), all = await read(mine, [...String(right)].map(Number)); reading = false; draw()
+      if (this.signal.aborted || !cv.isConnected) return
+      if (all.some(d => !d?.sure)) return this.answer('unclear')
+      this.hand = all.map((r, i) => ({ lines: mine[i], read: r! })); this.answer(all.reduce((s, d) => s * 10 + d!.digit, 0))
+    }
+    cv.onpointerdown = e => { if (!e.isPrimary || !this.wait || reading) return; try { cv.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } const p = spot(e); at = Math.min(digits - 1, Math.max(0, Math.floor(p[0] / 100))); now = [[p[0] - at * 100, p[1]]]; lines[at].push(now); draw() }
     cv.onpointermove = e => { if (!now || !e.isPrimary) return; for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = spot(x); now.push([p[0] - at * 100, p[1]]) } draw() }
     cv.onpointerup = e => { if (!now || !e.isPrimary) return; now = null; draw() }
     cv.onpointercancel = e => { if (!now || !e.isPrimary) return; lines[at].splice(lines[at].indexOf(now), 1); now = null; draw() } // the device took the finger away: this line was not hers
@@ -134,4 +144,17 @@ export class SumCard {
     again.onclick = wipe; requestAnimationFrame(draw); const watch = new ResizeObserver(draw); watch.observe(cv); this.signal.addEventListener('abort', () => watch.disconnect(), { once: true })
     return { wipe }
   }
+}
+/** Beside her own digit, the same one is written slowly the way it is taught. She goes on whenever she likes, or tries it herself. True: she wants to try. */
+export function showHow(screen: Screen, signal: AbortSignal, digit: number, mine: Pt[][], note: Note): Promise<boolean> {
+  const card = screen.open(`hand ${note}`), row = el('div', 'pages', card); row.dir = 'rtl'
+  const box = (cls: string, label: string, body: string) => el('div', cls, row, `<svg viewBox="0 0 100 100" role="img" aria-label="${label}">${body}</svg>`)
+  const d = (l: Pt[]) => 'M' + (l.length < 2 ? [...l, ...l] : l).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L'), long = (l: Pt[]) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0)
+  const dot = (p: Pt) => `<circle class="begin" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="6.500"/>`
+  box('mine', 'הספרה שכתבת', mine.map(l => `<path d="${d(l)}"/>`).join('') + (note === 'way' ? dot(mine[0][0]) : ''))
+  el('span', 'to', row, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500l-6.500 6.500 6.500 6.500" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+  const neat = strokesOf(`d${digit}`).map(smooth); let at = 0.5
+  box('neat', `כך כותבים ${digit}`, neat.map(l => `<path class="pale" d="${d(l)}"/>`).join('') + neat.map(l => { const n = long(l), t = n / 62, out = `<path class="pen" d="${d(l)}" style="--n:${n.toFixed(0)};animation-duration:${t.toFixed(2)}s;animation-delay:${at.toFixed(2)}s"/>`; at += t + 0.35; return out }).join('') + dot(neat[0][0]))
+  const keys = el('div', 'tiles', card), more = button('tile again-pen', 'לנסות לכתוב', `${svg('trace')}<b>לְנַסּוֹת</b>`, keys), on = button('ok', 'להמשיך', svg('ok'), keys)
+  return new Promise((ok, no) => { if (signal.aborted) return no(new Error('left')); signal.addEventListener('abort', () => no(new Error('left')), { once: true }); more.onclick = () => ok(true); on.onclick = () => ok(false) })
 }
